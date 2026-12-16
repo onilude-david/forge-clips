@@ -350,7 +350,7 @@ details ul { margin-top: 8px; }
 .phone.cut::after, .phone.live::after { display: none; }
 .phone .over, .phone .play, .phone .prog, .phone .wait { z-index: 1; }
 .phone .wait { position: absolute; inset: 34cqh 8cqw auto; padding: 10px 12px; border-radius: 10px; background: var(--char); color: var(--cream); font-size: .84rem; text-align: center; }
-.phone:has(.wait:not([hidden])) .play, .phone:has(.wait:not([hidden])) .cap { display: none; }
+.phone:has(.wait:not([hidden])) :is(.play, .over) { display: none; }
 .phone .name { bottom: auto; top: 78.5cqh; }
 .phone .plate { top: 62.2cqh; }
 .phone .cap { top: 56cqh; font-size: 11cqw; }
@@ -406,3 +406,20 @@ details ul { margin-top: 8px; }
   .fire .scale { flex-wrap: wrap; row-gap: 0; }
   .fire .scale span { order: 3; flex: 1 1 100%; }
 }
+
+/* The look of the clips from 16 December 2026: smaller captions in Champion, the sermon title with his name under it */
+@font-face { font-family: 'Forge captions'; src: local('ChampionHTF-Welterweight'), local('Champion-HTF-Welterweight'), local('Champion HTF Welterweight'); size-adjust: 100%; }
+.phone::after { background: linear-gradient(rgb(13 8 6 / .18), transparent 18%, transparent 62%, rgb(13 8 6 / .56)); }
+.phone .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge captions', var(--f-display); letter-spacing: .03em; text-shadow: 0 .3cqw .8cqw rgb(13 8 6 / .75), 0 0 2.4cqw rgb(13 8 6 / .7); top: 56.6cqh; }
+.phone .name { top: 77.6cqh; display: grid; gap: .9cqh; text-shadow: 0 0 1.6cqw rgb(13 8 6 / .8); text-transform: none; }
+.phone .name b { font: 900 3.6cqw/1.15 var(--f-label); text-transform: uppercase; letter-spacing: .05em; }
+.phone .name b:empty { display: none; }
+.phone .name span { font: 600 2.7cqw/1.15 var(--f-label); letter-spacing: .03em; }
+.lowline { display: grid; gap: 10px; justify-items: start; padding: 14px 0; border-block: 1px solid var(--line); }
+.lowline .field, .found .field { width: 100%; }
+.checks { display: grid; gap: 14px; }
+.checks li { display: flex; gap: 10px; }
+.checks .must svg { color: var(--blood); }
+.room { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+.room p { flex: 1 1 280px; }
+.room.low strong { color: var(--blood); }

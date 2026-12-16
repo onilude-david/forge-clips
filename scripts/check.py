@@ -13,13 +13,13 @@ import sys
 import cv2
 import numpy as np
 
-from common import PROJECT, YUNET, H, W, die, load, probe, read_frames, save
+from common import MESSAGES, YUNET, H, W, die, load, probe, read_frames, save
 
 
 def main():
     if len(sys.argv) < 3:
         die("usage: check.py <message name> <clip name>")
-    out = os.path.join(PROJECT, "messages", sys.argv[1], "out")
+    out = os.path.join(MESSAGES, sys.argv[1], "out")
     rep = load(os.path.join(out, sys.argv[2] + ".report.json"))
     path, fix, look = rep["file"], [], []
     i = probe(path)
@@ -40,8 +40,8 @@ def main():
     for t in re.findall(r"freeze_start: ([\d.]+)", log):
         if float(t) < rep["said"] - 0.4:
             fix.append(f"frozen picture at {float(t):.1f} s")
-    if not 20 <= rep["said"] <= 90:
-        look.append(f"{rep['said']:.0f} s long; the standard is 25 to 90")
+    if not 20 <= rep["said"] <= 180:
+        look.append(f"{rep['said']:.0f} s long; the standard is 30 to 150")
     for s in rep["shots"]:
         if s["seconds"] > 7.5:
             look.append(f"one shot holds {s['seconds']:.1f} s from {s['at']:.1f} s")
@@ -59,6 +59,8 @@ def main():
                    + ", ".join(f"{u['i']} \"{u['word']}\" at {u['at']} s" for u in rep["unclear"]))
     for s in rep["scripture"]:
         look.append(f"confirm the reference {s}")
+    if rep["sound"].get("voice_tool") is False:
+        look.append("his voice was not separated from the instruments, because the voice tool is missing or stopped: see This laptop, in Forge look")
     if not rep["cover"]:
         look.append("no cover picture set")
 

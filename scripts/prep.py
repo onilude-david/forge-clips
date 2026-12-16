@@ -22,7 +22,7 @@ import wave
 
 import numpy as np
 
-from common import PROJECT, Live, die, load, out_fps, probe, run, save
+from common import MESSAGES, Live, die, load, out_fps, probe, run, save
 
 PROMPT = ("The Forge International, Revivalist Oluwanifemi Dahunsi, Badagry, Aradagun, Holy Ghost, Holy Spirit, "
           "consecration, Kairos, revival, apostolic, anointing, Ephesians, Corinthians, Jeremiah, Hallelujah, Amen.")
@@ -110,7 +110,7 @@ def main():
     src = os.path.abspath(o.recording)
     if not os.path.exists(src):
         die(f"no file at {src}")
-    folder = os.path.join(PROJECT, "messages", o.name)
+    folder = os.path.join(MESSAGES, o.name)
     work = os.path.join(folder, "work")
     os.makedirs(work, exist_ok=True)
     info = probe(src)
@@ -133,7 +133,7 @@ def main():
         die("no speech was heard")
     live.say(stage="Tightening the word times", done=0, total=0, caption="")
     raw = os.path.join(work, "words.raw.json")
-    save(raw, words)
+    save(raw, words, spare=False)
     if os.path.exists(WHISPERX):                                 # tighter word times, so captions land on the word
         r = subprocess.run([WHISPERX, os.path.join(os.path.dirname(os.path.abspath(__file__)), "align.py"), heard, raw],
                            env=dict(os.environ, PYTHONUTF8="1", HF_HUB_DISABLE_SYMLINKS="1"))

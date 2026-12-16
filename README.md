@@ -17,8 +17,25 @@ Double-click **Start the studio.cmd**. It opens http://localhost:4388 in the bro
 4. **Approve:** the media lead approves or sends it back with a note. Any later change goes back to the lead.
 5. **Calendar:** give it a day. On the day, save the video, copy the text and post it. The studio does not post by itself.
 
+The sermon title and his name stand low in every clip of a message. Change them in Edit, Captions; clips already cut then need a new cut.
+
 Saved videos go to `Videos/Forge clips`. Suggestions need Claude Code installed and signed in on the laptop; without it, or without
 internet, the studio marks the moments where his voice rises and the team chooses.
+
+Setting up another laptop, and what to do when something goes wrong: [docs/church-laptop.md](docs/church-laptop.md).
+
+### What keeps the work safe
+
+- Every save is whole or not at all, and the version before it is kept beside it (`.bak`). A damaged file is never written over.
+- Once a day the words, choices and approvals go into `backups/` as a small zip. Thirty days are kept. Recordings and videos are not in it.
+- Before each job the studio checks there is room. **Forge look, This laptop** clears working copies and says what is missing.
+- The laptop stays awake while it works. Closing the window stops the work; opening it again carries on.
+
+```powershell
+python -m unittest discover tests
+```
+
+Run that after any change to the scripts. It uses a folder of its own. `python scripts/doctor.py` checks the laptop.
 
 ## Making clips without the studio
 
@@ -56,6 +73,11 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/check.py` | measures a finished clip and makes the contact sheet |
 | `scripts/fetch.py` | downloads a pasted link with yt-dlp |
 | `scripts/suggest.py` | suggests moments, flags misheard words, writes post text |
+| `scripts/voice.py` | his voice apart from the instruments (Demucs, in its own environment) |
+| `scripts/doctor.py` | is this laptop ready, and what to do about each gap |
+| `setup.ps1`, `requirements.txt` | sets up another laptop |
+| `tests/` | what the studio promises, tested |
+| `studio/keep.py` | daily copies, room on the disk, staying awake |
 | `studio/desk.py` | everything the studio does: messages, clips, the queue, approval, calendar |
 | `studio/server.py` | serves the studio to this computer only |
 | `studio/app/` | the five screens |
@@ -64,8 +86,8 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/models/` | YuNet face detector (OpenCV Zoo, MIT licence) |
 | `messages/<name>/` | one folder per message. `work/` can be deleted at any time |
 
-Needs: ffmpeg, yt-dlp, and Python with `faster-whisper`, `opencv-python-headless`, `numpy` and `pillow`. Fonts: Tusker Grotesk 5800
-Super and Montserrat Black, from the Windows user font folder.
+Needs: ffmpeg, yt-dlp, and Python with `faster-whisper`, `opencv-python-headless`, `numpy` and `pillow`. Fonts: Champion HTF
+Welterweight, Tusker Grotesk 5800 Super, Montserrat Black and SemiBold, from the Windows user font folder.
 
 ## Limits
 

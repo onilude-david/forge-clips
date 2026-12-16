@@ -45,7 +45,7 @@ let S = { messages: [], words: [], flyer: null, ai: false }, M = null
 const s = {
   page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', setup: 'teach',
   opts: { pauses: true, captions: true, headline: true, card: true }, working: null, tool: 'clean', post: 'Instagram', note: false, more: false, many: null, place: null, hour: '18:00', week: 0,
-  t: 0, sel: null, undo: [], shot: 0, reader: { clip: null, a: null, b: null },
+  speaker: null, health: null, t: 0, sel: null, undo: [], shot: 0, reader: { clip: null, a: null, b: null },
 }
 const cur = () => M?.clips.find(c => c.id === s.clip)
 const every = () => S.messages.flatMap(m => m.clips)
@@ -164,7 +164,7 @@ function moving() {                                                // everything
     const g = c.captions !== false && c.caps.find((x, i) => (x[0] <= s.t && s.t < x[1]) || (!i && s.t < x[0])), v = (c.scripture || [])[0], vt = v && wordTime(c, v[0]), hit = (c.crowd || []).find(x => { const t = wordTime(c, x.at); return s.t >= t && s.t < t + x.seconds })
     const html = g ? g[2].map(([w, gold]) => gold ? `<em>${esc(w)}</em>` : esc(w)).join(' ') : ''; const cap = $('.cap', n); if (cap.innerHTML !== html) { cap.innerHTML = html; cap.style.setProperty('--fit', 1); if (html) cap.style.setProperty('--fit', Math.min(1, cap.clientWidth / cap.scrollWidth)) }
     const plate = $('.plate', n); plate.hidden = !v || s.t < vt || s.t > vt + 3; plate.textContent = v?.[1] || ''
-    $('.name', n).textContent = c.headline && s.t < 3 ? c.headline : M.label
+    const low = `<b>${esc(M.sermon)}</b><span>${esc(M.speaker)}</span>`; if (n.low !== low) { n.low = low; $('.name', n).innerHTML = low }
     let k = $('.crowdpic', n); if (hit && !k) { k = document.createElement('img'); k.className = 'crowdpic'; k.alt = ''; $('.over', n).before(k) } if (k) { k.hidden = !hit; if (hit) k.src = M.crowd.find(x => x.file === hit.file)?.pic || '' }
   }
   if (!$('.shots')) return

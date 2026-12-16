@@ -30,7 +30,7 @@ rubric, and a person always decides.
 
 ## Capabilities and Constraints
 
-1. **Add a message:** paste a link (YouTube, Google Drive), or add a file. Choose a part of it. Title and date.
+1. **Add a message:** paste a link (YouTube, Google Drive), or add a file. Choose a part of it. Sermon title and who is preaching.
 2. **Read it:** transcript with times, voice level and room response; unclear words marked; fix a word by clicking it.
 3. **Choose the moments,** three ways: AI suggests and ranks with a reason; highlight the words by hand; or let it pick and
    cut the best ones. All three end at the lead's approval.

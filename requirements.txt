@@ -1,0 +1,7 @@
+# What worked on the laptop the studio was built on, 16 December 2026, with Python 3.14
+faster-whisper==1.2.1
+opencv-python-headless==5.0.0.93
+numpy==2.5.5
+pillow==12.3.0
+# The link reader must stay new: YouTube changes often. Update it with: python -m pip install -U yt-dlp
+yt-dlp>=2026.10.26

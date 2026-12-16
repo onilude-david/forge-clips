@@ -9,13 +9,13 @@ import glob
 import os
 import sys
 
-from common import PROJECT, Live, die, load, save
+from common import MESSAGES, Live, die, load, save
 
 
 def main():
     if len(sys.argv) < 3:
         die("usage: fetch.py <link> <message name>")
-    link, folder = sys.argv[1], os.path.join(PROJECT, "messages", sys.argv[2])
+    link, folder = sys.argv[1], os.path.join(MESSAGES, sys.argv[2])
     try:
         import yt_dlp
     except ImportError:

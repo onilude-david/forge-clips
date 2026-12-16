@@ -48,7 +48,8 @@ async function openMsg(name, then = 'clips') {
 
 let sayT
 const say = (t, act, fn) => { const b = $('#say'); b.textContent = t; if (act) { const x = document.createElement('button'); x.textContent = act; x.onclick = () => { b.classList.remove('on'); fn() }; b.append(x) } b.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => b.classList.remove('on'), act ? 8000 : 4200) }
-const go = p => { stopPlay(); hidePop(); flush(); Object.assign(s, { page: p, note: false, shot: 0 }); if (p === 'edit') s.undo = []; location.hash = p + (M ? '/' + M.name : ''); document.activeElement?.blur(); draw() }
+const go = p => { stopPlay(); hidePop(); flush(); Object.assign(s, { page: p, note: false, shot: 0 }); if (p === 'edit') s.undo = []; if (p === 'look') feel(); location.hash = p + (M ? '/' + M.name : ''); document.activeElement?.blur(); draw() }
+const feel = () => get('health').then(h => { s.health = h; if (s.page === 'look') typing() ? late = true : draw() }).catch(() => {})
 const tell = async (fn, done) => { try { const r = await fn(); await watch(true); if (done) say(done); return r } catch (e) { say(e.message); watch(true) } }
 
 /* changing a clip: one at a time, each saved on the laptop, each undoable */
@@ -112,7 +113,7 @@ const lineOf = i => M.lines.findIndex(([a, b]) => i >= a && i <= b)
 const cutIt = draft => tell(async () => { flush(); await line; stopPlay(); await onClip('cut', { draft }); if (s.page === 'edit') go('clips') }, s.page === 'edit' ? 'Cutting. You can work on another clip.' : '')
 
 const acts = {
-  play, go: e => go(e.v), gohome: () => go('home'), openclips: () => go('clips'), editor: () => go('edit'), tolook: () => go('look'),
+  play, go: e => go(e.v), gohome: () => go('home'), openclips: () => go('clips'), editor: () => go('edit'), tolook: () => go('look'), tolaptop: () => { go('look'); $('#laptop')?.scrollIntoView({ block: 'center' }) },
   openmsg: e => { s.working = null; openMsg(e.id) },
   open: async e => { await openMsg(e.m, 'home'); if (M) { s.clip = e.id; go('clips') } },
   pick: e => {
@@ -129,7 +130,7 @@ const acts = {
   unpick: () => { Object.assign(s, { src: null, err: '' }); draw() },
   start: async () => {
     flush(); Object.assign(s, { busy: 'start', err: '' }); draw()
-    try { const r = await ask('add', { ...s.src, title: s.title, look: s.setup === 'hand' ? '' : s.ask, from: s.from, to: s.to, setup: s.setup, options: { ...s.opts, card: s.opts.card && !!S.flyer } }); Object.assign(s, { working: r.name, src: null, link: '', title: '', ask: '', from: '', to: '' }) } catch (e) { s.err = e.message }
+    try { const r = await ask('add', { ...s.src, title: s.title, speaker: s.speaker ?? S.speaker, look: s.setup === 'hand' ? '' : s.ask, from: s.from, to: s.to, setup: s.setup, options: { ...s.opts, card: s.opts.card && !!S.flyer } }); Object.assign(s, { working: r.name, src: null, link: '', title: '', ask: '', from: '', to: '', speaker: null }) } catch (e) { s.err = e.message }
     s.busy = ''; await watch(true); if (s.err) draw()
   },
   stopmsg: e => tell(() => ask('stop', { message: e.id })), resume: e => tell(() => ask('resume', { message: e.id })),
@@ -188,6 +189,7 @@ const acts = {
   crowdadd: () => tell(() => ask('crowd', { message: M.name })).then(() => openFull(M.name)).then(draw),
   putcrowd: e => change({ crowd: [...(cur().crowd || []), { file: M.crowd[+e.v].file, at: wordAt(cur(), s.t) }] }), uncrowd: e => change({ crowd: cur().crowd.filter((_, i) => i !== +e.v) }),
   rewrite: async () => { flush(); s.busy = 'rewrite'; draw(); try { const id = s.clip, before = now(cur(), 'post'), v = await onClip('rewrite'); s.undo.push({ post: before }); const i = M.clips.findIndex(c => c.id === id); if (i >= 0) M.clips[i] = v } catch (e) { say(e.message) } s.busy = ''; draw() },
+  space: async () => { s.busy = 'space'; draw(); try { const r = await ask('space'); Object.assign(s.health, r); say(`Done. ${gb(r.won)} is free again.`) } catch (e) { say(e.message) } s.busy = ''; watch(true) },
   flyer: () => tell(() => ask('flyer')), unword: e => tell(() => ask('words', { words: S.words.filter((_, i) => i !== +e.v) })),
 }
 const chose = f => Object.assign(s, { src: f, title: s.title || f.name, working: null, err: '' })
@@ -228,6 +230,7 @@ document.addEventListener('submit', e => {
     },
     word() { const v = e.target.word.value.trim(); e.target.word.value = ''; if (v) tell(() => ask('words', { words: [...S.words, v] })).then(() => { draw(); $('[data-k="word"]').focus() }) },
     more() { const look = e.target.look.value.trim(); s.more = false; document.activeElement.blur(); tell(() => ask('suggest', { message: M.name, look })) },
+    line() { const f = e.target, set = { sermon: f.sermon.value, speaker: f.speaker.value }; document.activeElement.blur(); tell(() => ask('line', { message: M.name, ...set }).then(() => openFull(M.name)), 'Saved for every clip. Clips cut with the old words need a new cut.') },
     back() { const v = e.target.note.value.trim(); if (v) { s.note = false; document.activeElement.blur(); tell(() => onClip('back', { note: v }), 'Sent back with your note.') } },
     spell() { const t = chosen()[0], v = $('input', e.target).value.trim(); document.activeElement.blur(); if (v) change({ corrections: { ...cur().corrections, [t.i]: v } }) },
   })[e.target.dataset.form]()
@@ -251,6 +254,7 @@ addEventListener('beforeunload', flush)
   const m = sent(name) || S.messages.find(m => m.ready && m.clips.length) || S.messages.find(m => m.ready)
   if (pages[p] && p !== 'edit') s.page = p
   if (m?.ready) await openFull(m.name).catch(() => {})
+  if (s.page === 'look') feel()
   const busy = S.messages.find(x => x.job); if (busy) s.working = busy.name
   draw(); setInterval(watch, 1500)
 })()

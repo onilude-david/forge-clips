@@ -12,6 +12,7 @@ import shutil
 import socket
 import sys
 import threading
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -30,6 +31,7 @@ ASK = {
     "add": lambda d: {"name": desk.add_message(d)},
     "words": lambda d: desk.settings(words=[w for w in dict.fromkeys(" ".join(str(x).split())[:40] for x in d["words"]) if w][:200]) and None,
     "flyer": lambda d: desk.set_flyer(),
+    "space": lambda d: desk.make_space(),
     "reveal": lambda d: os.startfile(desk.saved_to()) if os.path.isdir(desk.saved_to()) else None,
 }
 MESSAGE = {
@@ -38,6 +40,7 @@ MESSAGE = {
     "suggest": lambda n, d: (desk.note(n, look=str(d.get("look", ""))[:300]), desk.add_job(n, "suggest"))[1],
     "new": lambda n, d: desk.add_clip(n, d["a"], d["b"]),
     "crowd": lambda n, d: desk.add_crowd(n),
+    "line": lambda n, d: desk.set_line(n, d.get("sermon"), d.get("speaker")),
 }
 CLIP = {
     "edit": lambda n, k, d: desk.edit(n, k, d["set"]),
@@ -142,6 +145,10 @@ class Page(BaseHTTPRequestHandler):
         for start, root in (("/app/", os.path.join(HERE, "app")), ("/brand/", BRAND), ("/kept/", desk.SETTINGS)):
             if path.startswith(start):
                 return self.file(root, path[len(start):])
+        if path == "/api/ping":
+            return self.answer(200, {"studio": "forge clips"})
+        if path == "/api/health":
+            return self.answer(200, desk.health())
         if path == "/api/home":
             return self.answer(200, desk.home())
         if path == "/api/find":
@@ -220,10 +227,21 @@ class Desk(ThreadingHTTPServer):
             super().handle_error(request, where)
 
 
+def ours():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/ping", timeout=4) as r:
+            return json.loads(r.read()).get("studio") == "forge clips"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 if __name__ == "__main__":
     page = f"http://localhost:{PORT}"
     with socket.socket() as s:
+        s.settimeout(2)
         already = s.connect_ex(("127.0.0.1", PORT)) == 0
+    if already and not ours():
+        sys.exit(f"Another program on this laptop is using the studio's place ({PORT}). Restart the laptop, then open the studio again.")
     if "--open" in sys.argv:
         threading.Timer(0 if already else 1.5, webbrowser.open, [page]).start()
     if already:
@@ -232,5 +250,6 @@ if __name__ == "__main__":
     os.makedirs(MESSAGES, exist_ok=True)
     desk.pick_up()
     threading.Thread(target=desk.worker, daemon=True).start()
+    threading.Thread(target=desk.watch_over, daemon=True).start()
     print(f"Forge clip studio: {page}\nKeep this window open while you work.", flush=True)
     Desk(("127.0.0.1", PORT), Page).serve_forever()

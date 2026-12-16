@@ -18,18 +18,21 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 SCRIPTS = os.path.join(PROJECT, "scripts")
-MESSAGES = os.path.join(PROJECT, "messages")
-SETTINGS = os.path.join(HERE, "kept")                            # the word list and this week's flyer
-LEFT = os.path.join(MESSAGES, ".queue.json")                      # the queue as it stands, so a restart loses nothing
+SETTINGS = os.environ.get("FORGE_CLIPS_KEPT") or os.path.join(HERE, "kept")                # the word list and this week's flyer
 sys.path.insert(0, SCRIPTS)
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 import cut as engine  # noqa: E402
-from common import YUNET, Faces, light, probe, run  # noqa: E402
+import doctor  # noqa: E402
+import keep as guard  # noqa: E402
+from common import MESSAGES, YUNET, Damaged, Faces, light, load, probe, run, save  # noqa: E402
 from prep import sentences  # noqa: E402
 from suggest import new_clip, slug, two_lines  # noqa: E402
 
+LEFT = os.path.join(MESSAGES, ".queue.json")                      # the queue as it stands, so a restart loses nothing
+BACKUPS = os.environ.get("FORGE_CLIPS_BACKUPS") or os.path.join(PROJECT, "backups")
+SPEAKER = "Revivalist Oluwanifemi Dahunsi"
 SIZES, PLACES = ("tight", "medium", "wide"), ("Instagram", "TikTok", "YouTube")
 VIDEO = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".m2ts", ".webm")
 LINKS = ("youtube.com", "youtu.be", "drive.google.com")
@@ -42,6 +45,17 @@ class No(Exception):
 
 
 def read(path, default=None):
+    """One of the team's files. Missing is fine. Damaged stops the request: carrying on with an empty one would wipe their choices."""
+    try:
+        return load(path)
+    except FileNotFoundError:
+        return default
+    except Damaged as e:
+        raise No(str(e)) from None
+
+
+def glance(path, default=None):
+    """A file the machine writes for itself, such as progress. If it cannot be read, it does not matter."""
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -49,17 +63,7 @@ def read(path, default=None):
         return default
 
 
-def write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    for n in range(10):                                          # Windows refuses the swap while something reads the file
-        try:
-            return os.replace(tmp, path)
-        except PermissionError:
-            time.sleep(0.03)
-    os.replace(tmp, path)
+write = save
 
 
 def at(name, *rest):
@@ -89,6 +93,11 @@ def settings(**change):
 
 # ---------- clips ----------
 CONTENT = ("ranges", "emphasis", "corrections", "keep_pauses", "shots", "captions", "headline", "scripture", "card", "crowd", "cover")
+
+
+def low_line(info):
+    """What stands low in every clip of a message: the sermon title, and his name under it."""
+    return [info.get("sermon", info.get("title", "")), info.get("speaker") or ""]
 
 
 def mark(clip, *more):
@@ -194,7 +203,7 @@ def job_of(name, key=None):
 def state(name, key, c):
     """(where the clip is, a job if one is running or waiting)"""
     j, done = job_of(name, key), c.get("cut")
-    fresh = bool(done) and done["hash"] == mark(c)
+    fresh = bool(done) and done["hash"] == mark(c) and done.get("line") in (None, low_line(note(name)))
     approved = fresh and c.get("approved") == mark(c, "post")
     if j and not approved:
         return "cutting", j, fresh
@@ -216,7 +225,7 @@ def unsure(c, words):
 
 def brief(name, key, c, words):
     st, j, fresh = state(name, key, c)
-    rep = read(at(name, "out", key + ".report.json")) if c.get("cut") else None
+    rep = glance(at(name, "out", key + ".report.json")) if c.get("cut") else None
     video = rep and os.path.exists(rep["file"]) and fresh
     stamp = int((c.get("cut") or {}).get("at", 0))
     cover = fresh and os.path.exists(at(name, "out", key + "-cover.jpg"))
@@ -262,8 +271,8 @@ def view(name, key, words=None, info=None):
 def add_clip(name, a, b):
     words, info = read(at(name, "words.json"), []), note(name)
     whole([a, b], len(words) - 1)
-    if a > b or words[b]["e"] - words[a]["s"] > 180:
-        raise No("Choose less than three minutes.")
+    if a > b or words[b]["e"] - words[a]["s"] > 300:
+        raise No("Choose less than five minutes.")
     with lock:
         clips = read(at(name, "clips.json"), {})
         said = " ".join(w["w"] for w in words[a:min(b, a + 8) + 1]).strip(" .,;:")
@@ -279,7 +288,7 @@ def message(name):
     clips = [k for k, c in read(at(name, "clips.json"), {}).items() if not c.get("off")] if words else []
     out = [view(name, k, words, info) for k in clips]
     out.sort(key=lambda c: (-(c["score"] or 0), c["at"]))
-    return {"name": name, "title": info.get("title", name), "label": info.get("label") or info.get("title", name), "from": info.get("from", 0), "to": info.get("to") or info.get("length") or (words[-1]["e"] if words else 0),
+    return {"name": name, "title": info.get("title", name), "sermon": low_line(info)[0], "speaker": low_line(info)[1], "from": info.get("from", 0), "to": info.get("to") or info.get("length") or (words[-1]["e"] if words else 0),
             "words": [[w["w"], w["s"], w["e"], w["p"]] for w in words], "lines": sound.get("lines") or [[a, b, 0, None] for a, b in (sentences(words) if words else [])],
             "bars": sound.get("bars", []), "hot": sound.get("hot", 1), "clips": out, "how": info.get("how"), "setup": info.get("setup"), "auto_cut": info.get("auto_cut"), "found": info.get("found"), "looks": info.get("looks", 0),
             "gone": [{"id": k, "title": c.get("title") or k} for k, c in read(at(name, "clips.json"), {}).items() if c.get("off")],
@@ -291,18 +300,21 @@ def home():
     with lock:
         out = []
         for n in names():
-            info, words = note(n), None
-            clips = read(at(n, "clips.json"), {})
-            ready = os.path.exists(at(n, "words.json"))
-            if ready and clips:
-                words = cached_words(n)
+            words, ready = None, os.path.exists(at(n, "words.json"))
+            try:
+                info, clips = note(n), read(at(n, "clips.json"), {})
+                if ready and clips:
+                    words = cached_words(n)
+            except No as e:                                      # the others still open
+                out.append({"name": n, "title": n, "seconds": 0, "ready": False, "broken": True, "job": None, "error": str(e), "added": None, "pic": "", "clips": []})
+                continue
             j = job_of(n)
             out.append({"name": n, "title": info.get("title", n), "seconds": (info.get("to") or 0) - (info.get("from") or 0), "ready": ready, "setup": info.get("setup"),
                         "how": info.get("how"), "auto_cut": info.get("auto_cut"), "job": progress(j) if j else None, "error": failed.get((n, None)), "added": info.get("added"), "pic": f"/media/{n}/thumb.jpg",
                         "clips": [brief(n, k, c, words) for k, c in clips.items() if not c.get("off")] if words else []})
         s = settings()
         return {"messages": sorted(out, key=lambda m: -(m["added"] or 0)), "words": s["words"], "flyer": "/kept/" + s["flyer"] if s["flyer"] else None,
-                "ai": bool(shutil.which("claude")), "waiting": len(queue)}
+                "ai": bool(shutil.which("claude")), "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "low": guard.free(MESSAGES) < doctor.LOW}
 
 
 seen = {}
@@ -323,7 +335,10 @@ def find(q):
     for n in names():
         if not os.path.exists(at(n, "words.json")):
             continue
-        words, title = cached_words(n), note(n).get("title", n)
+        try:
+            words, title = cached_words(n), note(n).get("title", n)
+        except No:
+            continue
         flat, start = "", []
         for w in words:
             start.append(len(flat))
@@ -401,7 +416,7 @@ def add_message(d):
             file = shutil.move(file, at(name, "source" + os.path.splitext(file)[1].lower()))
         setup = d.get("setup") if d.get("setup") in ("teach", "hand", "auto") else "teach"
         write(at(name, "message.json"), {"title": title, "source": file, "link": link, "setup": setup, "how": "hand" if setup == "hand" else None, "look": str(d.get("look", ""))[:300],
-                                         "start": a, "stop": b, "speaker": "Revivalist Oluwanifemi Dahunsi", "end_card": None, "added": time.time(),
+                                         "start": a, "stop": b, "speaker": " ".join(str(d.get("speaker") or SPEAKER).split())[:60], "end_card": None, "added": time.time(),
                                          "options": {k: bool(o.get(k)) for k in ("pauses", "captions", "headline", "card")}})
         carry_on(name)
     return name
@@ -417,10 +432,55 @@ def add_job(name, kind, clip=None, draft=False):
         j = job_of(name, clip)
         if j:
             raise No("It is already in the queue.")
+        short = room_for(name, kind, clip, draft)
+        if short:
+            raise No(short)
         failed.pop((name, clip), None)
         queue.append({"message": name, "kind": kind, "clip": clip, "draft": draft, "proc": None, "log": "", "stop": False})
         keep()
         wake.set()
+
+
+def room_for(name, kind, clip, draft):
+    """None when the disk has room for this piece of work, else a sentence for the screen. A disk that fills up half way spoils the work."""
+    i = note(name)
+    if kind == "cut":
+        words = cached_words(name)
+        long = sum(words[b]["e"] - words[a]["s"] for a, b in read(at(name, "clips.json"), {})[clip]["ranges"])
+    else:
+        long = (i.get("stop") or i.get("length") or 7200) - (i.get("start") or 0)
+    want, have = guard.needs(kind, long, max(i.get("size") or [2160]), draft), guard.free(MESSAGES)
+    for j in queue:                                              # what is already waiting needs its room too
+        want += guard.needs(j["kind"], 60, max(note(j["message"]).get("size") or [2160]), j["draft"]) if j["kind"] == "cut" else 0
+    return None if have > want else f"This needs about {want / 1e9:.1f} GB and the laptop has {have / 1e9:.1f} GB free. Make space in Forge look, then try again."
+
+
+def space():
+    """What can be cleared, and what is left."""
+    with lock:
+        return {"free": guard.free(MESSAGES), "spare": sum(b for _, b in guard.spare(MESSAGES, {j["message"] for j in queue}))}
+
+
+def make_space():
+    with picture, lock:
+        won = guard.make_space(MESSAGES, {j["message"] for j in queue})
+    return {"won": won, **space()}
+
+
+def health():
+    last = sorted(f for f in os.listdir(BACKUPS) if f.endswith(".zip")) if os.path.isdir(BACKUPS) else []
+    return {"checks": [dict(zip(("how", "what", "wrong", "do"), c)) for c in doctor.check()], **space(), "copy": last[-1][:-4] if last else None}
+
+
+def watch_over():
+    """Once an hour: today's copy of every choice. Nothing is written when nothing changed."""
+    while True:
+        try:
+            with lock:
+                guard.back_up(MESSAGES, SETTINGS, BACKUPS)
+        except OSError as e:
+            print("the daily copy was not made:", e, file=sys.stderr, flush=True)
+        time.sleep(3600)
 
 
 def keep():
@@ -429,11 +489,17 @@ def keep():
 
 def pick_up():
     """After a restart: carry on with whatever was running or waiting, and say so about anything that cannot."""
-    for j in read(LEFT, []):
-        if j["message"] in names() and (j["clip"] is None or j["clip"] in read(at(j["message"], "clips.json"), {})):
-            add_job(j["message"], j["kind"], j["clip"], j["draft"])
+    for j in glance(LEFT, []):
+        try:
+            if j["message"] in names() and (j["clip"] is None or j["clip"] in read(at(j["message"], "clips.json"), {})):
+                add_job(j["message"], j["kind"], j["clip"], j["draft"])
+        except No as e:
+            failed[(j["message"], j["clip"])] = str(e)
     for n in names():
-        i = note(n)
+        try:
+            i = note(n)
+        except No:
+            continue
         if not job_of(n) and (not os.path.exists(at(n, "words.json")) or (i.get("setup") in ("teach", "auto") and not i.get("how"))):
             failed[(n, None)] = "This stopped before it finished."
 
@@ -462,7 +528,7 @@ def progress(j):
         before = queue.index(j) if j in queue else 0
     if not j["proc"]:
         return {"kind": j["kind"], "waiting": before or 1, "stage": "Waiting its turn"}
-    s = read(at(j["message"], "work", "live.json"), {})
+    s = glance(at(j["message"], "work", "live.json"), {})
     if s.get("at", 0) < j["began"] - 1:
         s = {}
     done, total, left = s.get("done", 0), s.get("total", 0), s.get("left")
@@ -486,7 +552,7 @@ def command(j):
         c = settle(clips[j["clip"]], cached_words(n))
         fly = settings()["flyer"]
         c["end_card"] = os.path.join(SETTINGS, fly) if c.get("card") and fly else None
-        j["hash"] = mark(c)
+        j["hash"], j["line"] = mark(c), low_line(i)
         write(at(n, "clips.json"), clips)
     return py + [os.path.join(SCRIPTS, "cut.py"), n, j["clip"]] + (["--draft"] if j["draft"] else [])
 
@@ -494,7 +560,7 @@ def command(j):
 def finished(j):
     n = j["message"]
     if j["kind"] == "suggest":
-        got = read(at(n, "work", "suggested.json"), {"how": "sound", "clips": []})
+        got = glance(at(n, "work", "suggested.json"), {"how": "sound", "clips": []})
         with lock:
             clips, words = read(at(n, "clips.json"), {}), cached_words(n)
             for c in got["clips"]:
@@ -505,7 +571,7 @@ def finished(j):
     if j["kind"] == "cut":
         with lock:
             clips = read(at(n, "clips.json"), {})
-            clips[j["clip"]].update(cut={"hash": j["hash"], "draft": j["draft"], "at": time.time()}, back="")
+            clips[j["clip"]].update(cut={"hash": j["hash"], "line": j["line"], "draft": j["draft"], "at": time.time()}, back="")
             write(at(n, "clips.json"), clips)
 
 
@@ -517,7 +583,9 @@ def worker():
             next_up = None if j or not warm else warm.pop(0)
             if not j and not next_up:
                 wake.clear()
+                guard.awake(False)
                 continue
+        guard.awake(True)
         if next_up:                                              # nothing to do: get previews ready before anyone asks
             try:
                 preview(*next_up)
@@ -533,6 +601,8 @@ def worker():
                                                  encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"),
                                                  creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))     # the page stays quick
             if j["proc"]:
+                if tie:
+                    tie(j["proc"])
                 for line in j["proc"].stdout:
                     j["log"] = (j["log"] + line)[-6000:]
                 code = j["proc"].wait()
@@ -584,6 +654,7 @@ def stop(name, clip=None):
     kill(j["proc"])
 
 
+tie = guard.leash()                                                # closing the window stops the work too
 atexit.register(lambda: [kill(j["proc"]) for j in queue])
 
 
@@ -602,7 +673,8 @@ def preview(name, key):
     with picture:
         engine.copies(pieces, source, info["length"], at(name, "work", "preview"), light)
         faces = engine.full_size({p: Faces(p) for p in {p["mp4"] for p in pieces}}, {"w": w, "h": h})
-    crop, _ = engine.aim(shots, pieces, faces, c, fps)
+        soft = engine.softness(source, pieces, faces, at(name))
+    crop, _ = engine.aim(shots, pieces, faces, c, fps, engine.closest(soft))
     f = next(iter(faces.values()))
     crop = np.round(crop / [f.w, f.h, f.h], 4)
     files = sorted(faces)
@@ -689,7 +761,7 @@ def rewrite(name, key):
 
 
 def saved_to():
-    return os.path.join(os.path.expanduser("~"), "Videos", "Forge clips")
+    return os.environ.get("FORGE_CLIPS_SAVED") or os.path.join(os.path.expanduser("~"), "Videos", "Forge clips")
 
 
 def save_out(name, key):
@@ -707,6 +779,19 @@ def save_out(name, key):
         with open(os.path.join(saved_to(), base + " (post text).txt"), "w", encoding="utf-8") as f:
             f.write("\n\n".join(f"{p.upper()}\n{t}" for p, t in c["post"].items() if t))
     return base + ".mp4"
+
+
+def set_line(name, sermon, speaker):
+    """The sermon title and his name, low in every clip of this message. A clip already cut with other words goes back to be cut again."""
+    neat = lambda t: " ".join(str(t or "").split())[:80]                                          # noqa: E731
+    with lock:
+        was = low_line(note(name))
+        clips = read(at(name, "clips.json"), {})
+        for c in clips.values():
+            if c.get("cut") and c["cut"].get("line") is None:    # cut before the line was written down
+                c["cut"]["line"] = was
+        write(at(name, "clips.json"), clips)
+        note(name, sermon=neat(sermon), speaker=neat(speaker))
 
 
 def add_crowd(name):

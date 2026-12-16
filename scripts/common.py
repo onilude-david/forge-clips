@@ -2,9 +2,11 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import sys
+import threading
 import time
 
 import cv2
@@ -12,10 +14,16 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
+MESSAGES = os.environ.get("FORGE_CLIPS_MESSAGES") or os.path.join(PROJECT, "messages")         # another folder for the tests
 BRAND = os.path.normpath(os.path.join(PROJECT, "..", "..", "design-systems", "the-forge"))
 LOGO = os.path.join(BRAND, "assets", "logo", "forge-lockup-white.png")
 FONTS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")
-CAPTION_FONT = os.path.join(FONTS, "TuskerGrotesk-5800Super.ttf")
+# The caption faces, all from the design system: (file, height of a capital in px, space between letters)
+CAPTIONS = {"champion": ("Champion-HTF-Welterweight.otf", 56, 0.05), "montserrat": ("Montserrat-ExtraBold.ttf", 39, 0.01), "tusker": ("TuskerGrotesk-5800Super.ttf", 50, 0.04)}
+CAPTION_STYLE = os.environ.get("FORGE_CLIPS_CAPTIONS", "champion")
+CAPTION_FONT, CAPTION_CAP, CAPTION_AIR = (os.path.join(FONTS, CAPTIONS[CAPTION_STYLE][0]), *CAPTIONS[CAPTION_STYLE][1:])
+COVER_FONT = os.path.join(FONTS, "TuskerGrotesk-5800Super.ttf")
+NAME_FONT = os.path.join(FONTS, "Montserrat-SemiBold.ttf")
 INFO_FONT = os.path.join(FONTS, "Montserrat-Black.ttf")
 YUNET = os.path.join(HERE, "models", "face_detection_yunet_2023mar.onnx")
 
@@ -37,14 +45,65 @@ def run(cmd, **kw):
     return r
 
 
+class Damaged(Exception):
+    """A file is there but cannot be read, and neither can its spare copy."""
+
+
+def _read(path, tries=8):
+    for n in range(tries):                                       # a virus scanner or another program can hold a file for a moment
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise
+        except (OSError, ValueError):
+            if n == tries - 1:
+                raise
+            time.sleep(0.03)
+
+
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    """Read one of the studio's files. If a power cut spoiled it, the spare copy from the save before is used."""
+    try:
+        return _read(path)
+    except FileNotFoundError:
+        if not os.path.exists(path + ".bak"):
+            raise
+    except (OSError, ValueError):
+        pass
+    try:
+        data = _read(path + ".bak")
+    except (OSError, ValueError):
+        raise Damaged(f"{os.path.basename(path)} in “{os.path.basename(os.path.dirname(path))}” is damaged. Nothing was changed. Bring back a copy from the backups folder.") from None
+    print(f"{path} could not be read, so the copy from the save before was used", file=sys.stderr, flush=True)
+    return data
 
 
-def save(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+def save(path, data, spare=True):
+    """Write the whole file beside the old one, then swap them, so it is never half written. The last good one stays as .bak."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())                                 # really on the disk before the old one goes
+        if spare and os.path.exists(path):
+            try:
+                _read(path, 2)
+                shutil.copyfile(path, path + ".bak")
+            except (OSError, ValueError):
+                pass                                             # the old one is spoiled: keep the spare we have
+        for n in range(40):                                      # Windows refuses the swap while something reads the file
+            try:
+                return os.replace(tmp, path)
+            except PermissionError:
+                if n == 39:
+                    raise
+                time.sleep(0.03)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 class Live:
@@ -124,12 +183,12 @@ def mezz(source, a, b, folder):
     """A steady working copy of source seconds a..b: fixed frame rate, standard colour, no bigger than the cut needs. Cached."""
     info, fps = probe(source), None
     fps = out_fps(info)
-    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|3".encode()).hexdigest()[:10]
+    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|4".encode()).hexdigest()[:10]
     os.makedirs(folder, exist_ok=True)
     mp4, wav = os.path.join(folder, key + ".mp4"), os.path.join(folder, key + ".wav")
     if not (os.path.exists(mp4) and os.path.exists(wav)):
         vf = [f"fps={fps}"]
-        short, most = min(info["w"], info["h"]), 2160 if info["w"] > info["h"] else 1620    # upright video needs fewer pixels
+        short, most = min(info["w"], info["h"]), 2160                       # every real pixel of a 4K recording is kept for the close shot
         if short > most:
             vf.append(f"scale=-2:{most}" if info["w"] > info["h"] else f"scale={most}:-2")
         if info["transfer"] in ("arib-std-b67", "smpte2084"):     # phone HDR: bring it to standard colour
@@ -197,7 +256,7 @@ class Faces:
             raw = load(cache)
         else:
             raw = self._detect(path, info)
-            save(cache, raw)
+            save(cache, raw, spare=False)
         self.found = sum(1 for r in raw if r) / max(1, len(raw))
         self.track = self._follow(raw)
 
