@@ -17,7 +17,7 @@ const typing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) 
 const soon = () => typing() || s.sel ? late = true : draw()
 
 /* watching: the page asks the laptop how things stand, and redraws only when something really changed */
-const still = d => JSON.stringify(d, (k, v) => k === 'job' && v ? { kind: v.kind, waiting: v.waiting, live: !!v.live } : v)
+const still = d => JSON.stringify(d, (k, v) => k === 'job' && v ? { kind: v.kind, waiting: v.waiting, live: !!v.live, ...(v.kind === 'record' && { can: v.secs >= 10, ending: v.ending, joining: v.stage.startsWith('Putting') }) } : v)
 let looking = false
 async function watch(now) {
   if (looking && !now) return
@@ -130,9 +130,10 @@ const acts = {
   unpick: () => { Object.assign(s, { src: null, err: '' }); draw() },
   start: async () => {
     flush(); Object.assign(s, { busy: 'start', err: '' }); draw()
-    try { const r = await ask('add', { ...s.src, title: s.title, speaker: s.speaker ?? S.speaker, look: s.setup === 'hand' ? '' : s.ask, from: s.from, to: s.to, setup: s.setup, options: { ...s.opts, card: s.opts.card && !!S.flyer } }); Object.assign(s, { working: r.name, src: null, link: '', title: '', ask: '', from: '', to: '', speaker: null }) } catch (e) { s.err = e.message }
+    try { const r = await ask('add', { ...s.src, title: s.title, speaker: s.speaker ?? S.speaker, look: s.setup === 'hand' ? '' : s.ask, from: s.from, to: s.to, back: +s.live, setup: s.setup, options: { ...s.opts, card: s.opts.card && !!S.flyer } }); Object.assign(s, { working: r.name, src: null, link: '', title: '', ask: '', from: '', to: '', live: '0', speaker: null }) } catch (e) { s.err = e.message }
     s.busy = ''; await watch(true); if (s.err) draw()
   },
+  finish: e => tell(() => ask('finish', { message: e.id })),
   stopmsg: e => tell(() => ask('stop', { message: e.id })), resume: e => tell(() => ask('resume', { message: e.id })),
   jump: async e => { const i = +e.v; await openMsg(e.id, 'home'); if (!M) return; const c = M.clips.find(c => c.parts.some(([a, b]) => i >= a && i <= b)); s.find = s.all.trim(); if (c) { s.clip = c.id; return go('clips') } s.find = ''; const l = lineOf(i); s.reader = { clip: null, a: l, b: l }; go('read'); $(`[data-k="ln-${l}"]`)?.scrollIntoView({ block: 'center' }) },
 

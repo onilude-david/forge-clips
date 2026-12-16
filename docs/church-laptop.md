@@ -68,7 +68,8 @@ knows that address. Close the studio, run `git pull` inside `forge-clips`, and o
 ## Every Sunday
 
 1. Double-click **Start the studio.command** on a Mac, or **Start the studio.cmd** on Windows. Keep its window open.
-2. Add the camera file. Write the sermon title and who is preaching exactly as they should be read: they stand in every clip.
+2. Add the camera file. If there is only the YouTube stream, paste its link: while it is live press **Start recording**, then **Finish** when he is done.
+   Once it has ended, write when he starts and ends so that only his part is fetched. The camera file always gives the sharper picture. Write the sermon title and who is preaching exactly as they should be read: they stand in every clip.
 3. Leave it to read. Come back, choose, cut, and let the lead approve.
 4. Save the approved videos. They go to **Movies** on a Mac and **Videos** on Windows, in the folder "Forge clips". Send them as **documents** in WhatsApp, or through Google Drive. Sent as a normal video, WhatsApp
    squeezes them and the picture goes soft.

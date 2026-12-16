@@ -14,6 +14,9 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+import cv2
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 BOX = tempfile.mkdtemp(prefix="forge-clips-test-")
@@ -24,6 +27,7 @@ import common  # noqa: E402
 import cut  # noqa: E402
 import desk  # noqa: E402
 import keep  # noqa: E402
+import record  # noqa: E402
 import suggest  # noqa: E402
 
 SAID = "I am telling you today that God is faithful. He will never leave you. So rise and pray with me now. Nobody can stop what He has started in your life."
@@ -264,14 +268,111 @@ class Studio(unittest.TestCase):
         self.assertEqual(head, "God is faithful")
         self.assertEqual((more["scripture"], more["maybe"]), ([], "John 3:16"))
 
-    def test_a_stream_still_live_is_refused_and_a_finished_one_opens(self):
+    def test_a_live_stream_is_recorded_and_a_finished_one_is_fetched_in_part(self):
         def says(status):
-            return mock.Mock(stdout=json.dumps({"title": "Sunday", "duration": None if status == "is_live" else 5400, "height": 1080, "live_status": status}))
+            return mock.Mock(stderr="", stdout=json.dumps({"title": "Sunday", "duration": None if status == "is_live" else 5400, "height": 1080, "tbr": 2000, "live_status": status}))
         link = "https://www.youtube.com/watch?v=x"
-        with mock.patch.object(desk.subprocess, "run", return_value=says("is_live")), self.assertRaisesRegex(desk.No, "not finished"):
-            desk.look_up(link)
+        with mock.patch.object(desk.subprocess, "run", return_value=says("is_live")), mock.patch.object(desk.stream, "how_far_back", return_value=(1800, {"height": 720, "rate": 3e5})):
+            self.assertTrue(desk.look_up(link)["live"])
+        with mock.patch.object(desk, "add_job") as job:
+            n = desk.add_message({"title": "Live one", "link": link, "back": 45})
+            self.assertEqual((job.call_args[0][1], desk.note(n)["live"]), ("record", {"back": 30}))     # no further back than there is
         with mock.patch.object(desk.subprocess, "run", return_value=says("was_live")):
             self.assertEqual(desk.look_up(link)["seconds"], 5400)
+        with mock.patch.object(desk, "add_job") as job:
+            n = desk.add_message({"title": "Finished one", "link": link, "from": "1:00:00", "to": "2:00:00"})
+            i = desk.note(n)
+            self.assertEqual((job.call_args[0][1], i["part"], i["start"], i["stop"]), ("fetch", [3600, 5400], None, None))
+            self.assertRaises(desk.No, desk.add_message, {"title": "Too late", "link": link, "from": "1:40:00"})
+        with mock.patch.object(desk.subprocess, "run", return_value=says("post_live")), self.assertRaisesRegex(desk.No, "still saving"):
+            desk.look_up(link)
+
+    def test_a_recording_runs_beside_the_queue_and_finish_marks_it(self):
+        self.assertRaises(desk.No, desk.finish, self.n)
+        desk.queue.append({"message": self.n, "kind": "record", "clip": None, "draft": False, "proc": None, "log": "", "stop": False})
+        desk.add_job(self.n, "cut", self.key)
+        self.assertEqual(desk.progress(desk.queue[1])["waiting"], 1)                                  # only itself is in the line
+        self.assertEqual(desk.progress(desk.queue[0])["kind"], "record")
+        desk.finish(self.n)
+        mark = Path(desk.at(self.n, "recording", "finish"))
+        self.assertEqual(mark.read_text(), "soon")
+        desk.finish(self.n)
+        self.assertEqual(mark.read_text(), "now")
+
+    def test_a_camera_change_is_found_and_a_swinging_camera_is_not(self):
+        rnd = np.random.default_rng(4)
+        def room(tint):                                          # a long wall the camera can pass over
+            w = cv2.GaussianBlur(rnd.integers(0, 255, (36, 400), np.uint8), (0, 0), 2.5).astype(float)
+            return ((w - w.min()) / np.ptp(w))[..., None] * tint
+        hall, stage = room(np.array([230, 190, 120])), room(np.array([40, 70, 250]))
+        def look(wall, x):
+            m = np.array([[1, 0, -x], [0, 1, 0]], float)         # a little of a point at a time, as a real camera moves
+            p = cv2.warpAffine(wall, m, (64, 36), flags=cv2.INTER_LINEAR)
+            p[30:] = (20, 160, 160)                              # a banner that never leaves the screen
+            return p
+        a, b = [look(hall, 10 + i * 0.1) for i in range(60)], [look(stage, 50 + i * 0.1) for i in range(60)]
+        film = lambda frames: np.array(frames).astype(np.uint8)      # noqa: E731
+        self.assertEqual(common.camera_changes(film(a + b), 30), [60])
+        fade = [p * (1 - t) + q * t for p, q, t in zip(a[-15:], b[:15], np.linspace(0, 1, 15))]
+        got = common.camera_changes(film(a[:-15] + fade + b[15:]), 30)
+        self.assertEqual(len(got), 1)
+        self.assertAlmostEqual(got[0], 52, delta=3)
+        for speed in (0.1, 1, 3):
+            self.assertEqual(common.camera_changes(film([look(hall, i * speed) for i in range(100)]), 30), [], speed)
+        flash = a[:30] + [np.full((36, 64, 3), 250.0)] + a[31:]
+        self.assertEqual(common.camera_changes(film(flash), 30), [])
+
+    def test_shots_change_where_the_stream_does_and_never_across_it(self):
+        f = common.Faces.__new__(common.Faces)
+        f.w, f.h, f.cuts = 1280, 720, [2.0, 4.0]
+        him, them = [0.0] * 39 + [1.0], [1.0] + [0.0] * 39
+        one = [[900.0, 200.0, 150.0, 0.9, him]]
+        crowd = [[100.0 * k, 400.0, 40.0, 0.9, them] for k in range(1, 12)]
+        f.track = f._follow([one] * 10 + [crowd] * 10 + [one] * 10)
+        self.assertEqual(list(f.away), [False, True, False])
+        self.assertAlmostEqual(float(f.at(1.99)[0]), 900)                                             # right up to the change, not sliding towards it
+        self.assertAlmostEqual(float(f.at(2.01)[0]), 640)
+        two = [[[300.0, 300.0, 90.0, 0.9, them]], [[900.0, 320.0, 90.0, 0.9, them]]] * 5                # two listeners, seen in turn: the picture may not swing between them
+        t = f._follow([one] * 10 + two + [one] * 10)
+        self.assertEqual(float(np.ptp(t[10:20, 0])), 0)
+        f.track = f._follow([one] * 10 + [crowd] * 10 + [one] * 10)
+        piece = {"mp4": "x", "src": 0.0, "f0": 0, "f1": 180, "at": 0, "until": 6}
+        shots = [{"f0": 0, "f1": 66, "size": "medium"}, {"f0": 66, "f1": 180, "size": "medium"}]       # ours would change 6 frames after the stream did
+        got = cut.keep_cuts(shots, [piece], {"x": f}, 30)
+        self.assertEqual([(s["f0"], s["f1"], s["size"]) for s in got], [(0, 60, "medium"), (60, 120, "wide"), (120, 180, "medium")])
+        f.cuts = []
+        f.track = f._follow([one] * 30)
+        self.assertEqual(cut.keep_cuts(shots, [piece], {"x": f}, 30), shots)                       # one camera: nothing changes
+
+    def test_a_recording_that_went_smaller_midway_is_still_one_video(self):
+        t = record.Tape(os.path.join(BOX, "tape2"))
+        for n, (w, h) in enumerate(((1280, 720), (854, 480), (640, 360))):                            # YouTube's own sizes are not quite one shape
+            v, s = os.path.join(BOX, f"{n}.ts"), os.path.join(BOX, f"{n}.aac")
+            common.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s={w}x{h}:r=30:d=2", "-f", "lavfi", "-i", "sine=d=2:r=44100",
+                        "-map", "0:v", "-c:v", "libx264", "-pix_fmt", "yuv420p", v, "-map", "1:a", "-c:a", "aac", s])
+            t.size(h)
+            t.add(10 + n, Path(v).read_bytes(), Path(s).read_bytes(), 2)
+        self.assertEqual(len(t.s["parts"]), 3)
+        out = os.path.join(BOX, "whole.mkv")
+        t.join(out)
+        i = common.probe(out)
+        self.assertEqual((i["w"], i["h"]), (1280, 720))
+        self.assertAlmostEqual(i["dur"], 6, delta=0.3)
+
+    def test_a_tape_starts_a_new_part_where_the_stream_jumped(self):
+        def film(t):                                             # one packet of a piece, with its time inside
+            p = int(t * 90000)
+            head = bytes([0x47, 0x40, 0, 0x10, 0, 0, 1, 0xE0, 0, 0, 0x80, 0x80, 5, 0x21 | p >> 29 & 0xE, p >> 22 & 255, 1 | p >> 14 & 0xFE, p >> 7 & 255, 1 | p << 1 & 0xFE])
+            return head + bytes(188 - len(head))
+        self.assertEqual(record.stream.film_clock(film(6713.5)), int(6713.5 * 90000))
+        t = record.Tape(os.path.join(BOX, "tape"))
+        for seq, at in ((7, 100), (8, 105), (10, 115), (11, 300)):                                   # 9 was lost, and at 11 the church restarted the stream
+            t.add(seq, film(at), None, 5)
+        self.assertEqual([(p["n"], p["long"]) for p in t.s["parts"]], [(1, 10), (2, 5), (3, 5)])
+        with open(t.path(t.s["parts"][-1], "v"), "ab") as f:
+            f.write(b"half a piece")                             # the power went while it was written
+        again = record.Tape(t.folder)
+        self.assertEqual((again.seconds(), os.path.getsize(t.path(again.s["parts"][-1], "v"))), (20, 188))
 
     def test_bad_changes_are_refused(self):
         for bad in ({"drop": [999]}, {"gold": ["1"]}, {"drop": list(range(len(self.words)))}):

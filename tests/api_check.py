@@ -1,7 +1,8 @@
 """Is everything good to go? Calls every request the page can make, on a studio of its own, and checks what each one did.
 
-    python tests/api_check.py <a short recording with speech, 20 to 60 seconds>      about 15 to 30 minutes; needs the internet
+    python tests/api_check.py <a short recording with speech, 20 to 60 seconds> [the link of a stream that is live now]
 
+About 15 to 40 minutes; needs the internet. With a live link it also records from it: stopped, carried on, and finished.
 The team's messages are not touched. File pickers and folder windows are answered for it. Prints PASS or FAIL for each request
 and leaves with 1 when anything failed or was never called.
 """
@@ -27,6 +28,7 @@ import server  # noqa: E402
 
 LINK = "https://www.youtube.com/watch?v=jNQXAC9IVRw"                # 19 seconds, public since 2005
 film = os.path.abspath(sys.argv[1])
+ON_AIR = sys.argv[2] if len(sys.argv) > 2 else None
 said, called, opened = [], set(), []
 
 
@@ -128,6 +130,34 @@ def main():
     check("add: a link", s == 200 and link, d)
     ok = until(lambda: home(link)["ready"] or home(link)["error"], 900, "link fetched and read")
     check("a link is fetched and read", ok and home(link)["ready"], home(link))
+    s, d = api("finish", message=link)
+    check("finish: nothing is being recorded", s == 409 and "recorded" in d["error"], d)
+    part = api("add", title="Part test", link=LINK, setup="hand", **{"from": "0:05", "to": "0:15"})[1]["name"]
+    ok = until(lambda: home(part)["ready"] or home(part)["error"], 900, "part fetched and read")
+    long = desk.note(part).get("length") or 0
+    check("only the part asked for is fetched", ok and home(part)["ready"] and 9 <= long < 18, (long, home(part)))
+    check("a start after the end is refused", api("add", title="x", link=LINK, setup="hand", **{"from": "5:00"})[0] == 409)
+
+    # ---------- a stream that is live ----------
+    if ON_AIR:
+        s, d = api("check", link=ON_AIR)
+        check("check: a live stream", s == 200 and d["live"] and d["height"], d)
+        air = api("add", title="Live test", link=ON_AIR, setup="hand", back=1)[1]["name"]
+        job = lambda: home(air)["job"] or {}                     # noqa: E731
+        check("a live stream is recorded", until(lambda: job().get("secs", 0) >= 20 or home(air)["error"], 240, "20 seconds recorded") and not home(air)["error"], home(air))
+        api("stop", message=air)
+        until(lambda: not home(air)["job"], 60, "recording stopped")
+        had = sum(p["long"] for p in desk.load(desk.at(air, "recording", "tape.json"))["parts"])
+        check("stop keeps what is recorded", had >= 20 and home(air)["error"] == "Stopped.", (had, home(air)))
+        api("resume", message=air)
+        check("carry on goes on from there", until(lambda: job().get("secs", 0) > had, 240, "carried on"), (had, home(air)))
+        api("finish", message=air)
+        check("finish", job().get("ending") or job().get("kind") == "prep", home(air))
+        if job().get("kind") == "record":
+            api("finish", message=air)                           # twice: end it now
+        ok = until(lambda: home(air)["ready"] or home(air)["error"], 900, "recording read")
+        long = desk.note(air).get("length") or 0
+        check("the recording is whole and read", ok and home(air)["ready"] and long > had and not os.path.exists(desk.at(air, "recording")), (had, long, home(air)))
 
     # ---------- a file, stopped, started again, read, and moments found ----------
     s, d = api("add", title="Api test", file=dropped, setup="teach", speaker="Revivalist Oluwanifemi Dahunsi", options={"pauses": True, "captions": True, "card": True})

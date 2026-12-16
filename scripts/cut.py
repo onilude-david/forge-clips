@@ -159,6 +159,35 @@ def plan_shots(pieces, spoken, clip, fps):
     return [s for s in shots if s["f1"] > s["f0"]]
 
 
+def cameras(p, f, fps):
+    """A piece, split where the recording itself changes camera: [(second in the working copy, first frame, last frame + 1)]"""
+    at = [p["f0"]] + [n for n in (p["f0"] + int(np.ceil((c - p["src"]) * fps - 0.01)) for c in f.cuts) if p["f0"] < n < p["f1"]] + [p["f1"]]
+    return [(p["src"] + (a - p["f0"]) / fps, a, b) for a, b in zip(at, at[1:]) if b > a]
+
+
+def keep_cuts(shots, pieces, faces, fps):
+    """A recording that already changes camera, such as a stream: our shots change where it does, and never across it."""
+    new, before = {}, None
+    for p in pieces:
+        f = faces[p["mp4"]]
+        for src, a, _ in cameras(p, f, fps):
+            which = (p["mp4"], int(f.camera(src + 0.5 / fps)))
+            if before is not None and which != before and (f.cuts or faces[before[0]].cuts):
+                new[a] = True
+            before = which
+    out, near = [], 0.6 * fps
+    for a in sorted(set(new) | {s["f0"] for s in shots if not s["f0"] or all(abs(s["f0"] - m) > near for m in new)}):
+        was = next(s for s in reversed(shots) if s["f0"] <= a)
+        out.append({**was, "f0": a, **({"own": True} if a in new else {})})
+    for s, after in zip(out, out[1:] + [None]):
+        s["f1"] = after["f0"] if after else shots[-1]["f1"]
+        p = next(p for p in reversed(pieces) if p["f0"] <= s["f0"])
+        f = faces[p["mp4"]]
+        if f.cuts and not f.sees(p["src"] + (s["f0"] - p["f0"] + 0.5) / fps):
+            s["size"] = "wide"                                   # the congregation, or a slide: all of it that fits
+    return out
+
+
 # ---------- the camera ----------
 def ease_follow(x, width, fps):
     """The camera stays still while he is near the middle, then drifts after him."""
@@ -195,7 +224,7 @@ def aim(shots, pieces, faces, clip, fps, most=1.1):
         medium = max(FACE["medium"], share * 1.28)
         want = {"wide": full, "medium": face / medium, "tight": face / min(0.26, max(FACE["tight"], medium * 1.28))}[s["size"]]
         ch = float(np.clip(want, small, full))
-        if n and abs(ch / crop[s["f0"] - 1, 2] - 1) < 0.10:      # a cut must look like a cut
+        if n and not s.get("own") and (not f.cuts or f.sees(when[s["f0"]])) and abs(ch / crop[s["f0"] - 1, 2] - 1) < 0.10:      # a cut must look like a cut
             prev = crop[s["f0"] - 1, 2]
             closer = s["size"] == "tight" or (s["size"] == "medium" and shots[n - 1]["size"] == "wide")
             ch = prev * 0.84 if closer and prev * 0.84 >= small else min(full, prev * 1.18)
@@ -234,7 +263,7 @@ def grade_table(pieces, faces, soft=0.0):
         f = faces[p["mp4"]]
         for fr in read_frames(p["mp4"], p["src"] + 0.2, 1, f.w, f.h, 30):
             grabs.append(cv2.resize(fr, (160, max(2, int(160 * f.h / f.w))), interpolation=cv2.INTER_AREA).reshape(-1, 3))
-            if f.track is not None:
+            if f.sees(p["src"] + 0.2):
                 cx, cy, h = (float(v) for v in f.at(p["src"] + 0.2))
                 box = fr[int(max(0, cy - h * .2)):int(cy + h * .25), int(max(0, cx - h * .2)):int(cx + h * .2)]
                 if box.size:
@@ -289,14 +318,15 @@ BRIGHT, DIM = 152, 143                                           # where his fac
 def even_light(pieces, faces, table):
     """A phone camera brightens itself against a dark curtain and his skin goes pale. One bend per frame keeps it the same."""
     bend = np.ones(pieces[-1]["f1"], np.float32)
-    for p in pieces:
-        m, count = faces[p["mp4"]], p["f1"] - p["f0"]
-        if m.track is None:
+    fps = pieces[-1]["f1"] / pieces[-1]["secs"]
+    for p, (src, f0, f1) in [(p, part) for p in pieces for part in cameras(p, faces[p["mp4"]], fps)]:
+        m, count = faces[p["mp4"]], f1 - f0
+        if not m.sees(src + 0.5 / fps):
             continue
-        got, long = [], count / (pieces[-1]["f1"] / pieces[-1]["secs"])
+        got, long = [], count / fps
         n = max(1, int(long * 3))
-        for k, fr in enumerate(read_frames(p["mp4"], p["src"], n, m.w, m.h, 3, "fps=3")):
-            cx, cy, h = (float(v) for v in m.at(p["src"] + k / 3))
+        for k, fr in enumerate(read_frames(p["mp4"], src, n, m.w, m.h, 3, "fps=3")):
+            cx, cy, h = (float(v) for v in m.at(min(src + k / 3, src + (count - 0.5) / fps)))
             box = fr[int(max(0, cy - h * .2)):int(cy + h * .25), int(max(0, cx - h * .2)):int(cx + h * .2)]
             if box.size:
                 b, g, red = np.median(grade(np.ascontiguousarray(box), table).reshape(-1, 3), 0)
@@ -307,7 +337,7 @@ def even_light(pieces, faces, table):
         lit = np.array([np.median(lit[max(0, i - 2):i + 3]) for i in range(len(lit))])      # a hand across his face is not a change of light
         want = np.clip(lit, DIM, BRIGHT)
         g = np.clip(np.log(want / 255) / np.log(np.clip(lit, 20, 245) / 255), 0.8, 2.0)
-        bend[p["f0"]:p["f1"]] = np.interp(np.linspace(0, long, count), at, g)
+        bend[f0:f1] = np.interp(np.linspace(0, long, count), at, g)
     return bend
 
 
@@ -335,6 +365,8 @@ def softness(source, pieces, faces, folder):
             continue
         for k in (0.25, 0.7):
             off = (p["until"] - p["at"]) * k
+            if not f.sees(p["src"] + off):
+                continue
             cx, cy, h = (float(v) for v in f.at(p["src"] + off))
             fr = next(read_frames(source, p["at"] + off, 1, round(f.w), round(f.h), 30, f"scale={round(f.w)}:{round(f.h)}"))
             box = cv2.cvtColor(np.ascontiguousarray(fr[int(max(0, cy - h * .5)):int(cy + h * .5), int(max(0, cx - h * .4)):int(cx + h * .4)]), cv2.COLOR_BGR2GRAY).astype(np.float32)
@@ -795,7 +827,7 @@ def cut(folder, name, clip, message, words, draft):
     copies(pieces, source, info["dur"], os.path.join(work, "preview" if draft else "copies"), light if draft else mezz)
     live.say(stage="Finding his face")
     faces = {p: Faces(p) for p in {p["mp4"] for p in pieces}}
-    shots = plan_shots(pieces, spoken, clip, fps)
+    shots = keep_cuts(plan_shots(pieces, spoken, clip, fps), pieces, faces, fps)
     big = full_size(faces, info)
     soft = softness(source, pieces, big, folder)
     crop, enlarge = aim(shots, pieces, big, clip, fps, closest(soft))

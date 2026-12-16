@@ -69,12 +69,16 @@ def make_space(messages, busy=()):
     return won
 
 
-def needs(kind, seconds=0, height=1080, draft=False):
+def needs(kind, seconds=0, height=1080, draft=False, rate=0):
     """About how many bytes a piece of work writes, with a margin."""
     if kind == "cut":
         return (seconds + 8) * (2 if draft else 14) * MB * (1 if height > 1500 else 0.45) + 500 * MB
     if kind == "prep":
         return seconds * 0.13 * MB + 500 * MB
+    if kind == "record":                                         # an hour of it, and the copy it is joined into. It stops by itself when the disk fills
+        return 3600 * (rate or 0.6 * MB) * 2.2 + 1500 * MB
+    if kind == "fetch" and rate:                                 # picture and sound come apart and are joined
+        return seconds * rate * 2.2 + 500 * MB
     return {"fetch": 4000 * MB, "suggest": 50 * MB}[kind]
 
 

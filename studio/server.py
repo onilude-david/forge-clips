@@ -38,6 +38,7 @@ ASK = {
 MESSAGE = {
     "resume": lambda n, d: desk.carry_on(n),
     "stop": lambda n, d: desk.stop(n),
+    "finish": lambda n, d: desk.finish(n),
     "suggest": lambda n, d: (desk.note(n, look=str(d.get("look", ""))[:300]), desk.add_job(n, "suggest"))[1],
     "new": lambda n, d: desk.add_clip(n, d["a"], d["b"]),
     "crowd": lambda n, d: desk.add_crowd(n),

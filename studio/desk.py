@@ -27,6 +27,7 @@ import numpy as np  # noqa: E402
 import cut as engine  # noqa: E402
 import doctor  # noqa: E402
 import keep as guard  # noqa: E402
+import stream  # noqa: E402
 from common import MAC, MESSAGES, YUNET, Damaged, Faces, here, light, load, probe, run, save  # noqa: E402
 from prep import sentences  # noqa: E402
 from suggest import new_clip, slug, two_lines  # noqa: E402
@@ -38,7 +39,7 @@ SIZES, PLACES = ("tight", "medium", "wide"), ("Instagram", "TikTok", "YouTube")
 VIDEO = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".m2ts", ".webm")
 LINKS = ("youtube.com", "youtu.be", "drive.google.com")
 lock, wake = threading.RLock(), threading.Event()
-queue, warm, failed, picked = [], [], {}, set()                            # jobs; clips to prepare a preview for; errors; files a person chose
+queue, warm, failed, picked, opened = [], [], {}, set(), {}                # jobs; clips to prepare a preview for; errors; files a person chose; links looked up
 
 
 class No(Exception):
@@ -312,7 +313,7 @@ def home():
                 continue
             j = job_of(n)
             out.append({"name": n, "title": info.get("title", n), "seconds": (info.get("to") or 0) - (info.get("from") or 0), "ready": ready, "setup": info.get("setup"),
-                        "how": info.get("how"), "auto_cut": info.get("auto_cut"), "job": progress(j) if j else None, "error": failed.get((n, None)), "added": info.get("added"), "pic": f"/media/{n}/thumb.jpg",
+                        "how": info.get("how"), "auto_cut": info.get("auto_cut"), "live": bool(info.get("live")), "told": info.get("told"), "job": progress(j) if j else None, "error": failed.get((n, None)), "added": info.get("added"), "pic": f"/media/{n}/thumb.jpg",
                         "clips": [brief(n, k, c, words) for k, c in clips.items() if not c.get("off")] if words else []})
         s = settings()
         return {"messages": sorted(out, key=lambda m: -(m["added"] or 0)), "words": s["words"], "flyer": "/kept/" + s["flyer"] if s["flyer"] else None,
@@ -362,13 +363,27 @@ def look_up(link):
         raise No("That is not a YouTube or Google Drive link. Copy it again, or choose the file instead.")
     try:
         r = subprocess.run([sys.executable, "-m", "yt_dlp", "-J", "--no-playlist", "--no-warnings", "--", u.geturl()], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=60)
+                           encoding="utf-8", errors="replace", timeout=90)
+        if re.search(r"will begin|premieres in|not started", r.stderr or "", re.I):
+            raise No("That stream has not started yet. Paste the link again when it is live.")
         d = json.loads(r.stdout)
     except (ValueError, TypeError, subprocess.TimeoutExpired):
         raise No("That link did not open. Check that anyone with the link can see it and that the internet is on, or choose the file instead.") from None
-    if d.get("live_status") in ("is_live", "is_upcoming", "post_live"):     # it has no end yet, so fetching it would never finish
-        raise No("That stream is not finished yet. When it ends and YouTube has saved it as a video, paste the same link again.")
-    return {"link": u.geturl(), "name": d.get("title") or "", "seconds": d.get("duration") or 0, "height": d.get("height") or 0}
+    out = {"link": u.geturl(), "name": d.get("title") or "", "seconds": d.get("duration") or 0, "height": d.get("height") or 0, "live": False}
+    rate = (d.get("tbr") or 0) * 125                             # bytes a second
+    if d.get("live_status") == "post_live":
+        raise No("That stream has just ended and YouTube is still saving it. Paste the same link again in a while.")
+    if d.get("live_status") == "is_live":
+        try:
+            back, t = stream.how_far_back(d)
+        except OSError:
+            raise No("The stream opened, but nothing came in. Check the internet, then try again.") from None
+        if not t:
+            raise No("This stream cannot be recorded. Wait until it ends, then paste the same link again.")
+        out.update(live=True, seconds=0, back=back, height=t["height"])
+        rate = t["rate"]
+    opened[out["link"]] = {**out, "rate": rate}
+    return out
 
 
 def look_at_file(path):
@@ -407,7 +422,23 @@ def add_message(d):
         link = str(d["link"])
         if re.sub(r"^(www|m)\.", "", urlparse(link).hostname or "") not in LINKS:
             raise No("That is not a YouTube or Google Drive link.")
+        i = opened.get(link)
+        if not i:
+            link = look_up(link)["link"]
+            i = opened[link]
+        if i["live"]:
+            most = max(0, int(i["back"] // 60))
+            source = {"live": {"back": min(most, max(0, int(d.get("back") or 0)))}, "rate": i["rate"]}
+            a = b = None
+        else:
+            if i["seconds"] and (a or 0) >= i["seconds"] - 5:
+                raise No("The start is after the end of that video.")
+            source = {"rate": i["rate"], "size": [i["height"]] if i["height"] else None, "length": i["seconds"] or None}
+            if (a or b is not None) and i["seconds"] and "youtu" in link:          # only that part is fetched, and all of it is read
+                source.update(part=[a or 0, min(b or i["seconds"], i["seconds"])], length=None)
+                a = b = None
     else:
+        source = {}
         file = os.path.abspath(str(d.get("file", "")))
         if file not in picked or not os.path.exists(file):
             raise No("Choose the file again.")
@@ -420,7 +451,7 @@ def add_message(d):
             file = shutil.move(file, at(name, "source" + os.path.splitext(file)[1].lower()))
         setup = d.get("setup") if d.get("setup") in ("teach", "hand", "auto") else "teach"
         write(at(name, "message.json"), {"title": title, "source": file, "link": link, "setup": setup, "how": "hand" if setup == "hand" else None, "look": str(d.get("look", ""))[:300],
-                                         "start": a, "stop": b, "speaker": " ".join(str(d.get("speaker") or SPEAKER).split())[:60], "end_card": None, "added": time.time(),
+                                         "start": a, "stop": b, "speaker": " ".join(str(d.get("speaker") or SPEAKER).split())[:60], **source, "end_card": None, "added": time.time(),
                                          "options": {k: bool(o.get(k)) for k in ("pauses", "captions", "headline", "card")}})
         carry_on(name)
     return name
@@ -443,6 +474,8 @@ def add_job(name, kind, clip=None, draft=False):
         queue.append({"message": name, "kind": kind, "clip": clip, "draft": draft, "proc": None, "log": "", "stop": False})
         keep()
         wake.set()
+    if kind == "record":                                         # it cannot wait its turn: the service is going on now
+        threading.Thread(target=work_on, args=(queue[-1],), daemon=True).start()
 
 
 def room_for(name, kind, clip, draft):
@@ -453,7 +486,9 @@ def room_for(name, kind, clip, draft):
         long = sum(words[b]["e"] - words[a]["s"] for a, b in read(at(name, "clips.json"), {})[clip]["ranges"])
     else:
         long = (i.get("stop") or i.get("length") or 7200) - (i.get("start") or 0)
-    want, have = guard.needs(kind, long, max(i.get("size") or [2160]), draft), guard.free(MESSAGES)
+        if i.get("part") and not i.get("source"):
+            long = i["part"][1] - i["part"][0]
+    want, have = guard.needs(kind, long, max(i.get("size") or [2160]), draft, i.get("rate") or 0), guard.free(MESSAGES)
     for j in queue:                                              # what is already waiting needs its room too
         want += guard.needs(j["kind"], 60, max(note(j["message"]).get("size") or [2160]), j["draft"]) if j["kind"] == "cut" else 0
     return None if have > want else f"This needs about {want / 1e9:.1f} GB and the laptop has {have / 1e9:.1f} GB free. Make space in Forge look, then try again."
@@ -514,7 +549,7 @@ def carry_on(name):
     if not i.get("source") or not os.path.exists(i["source"]):
         if not i.get("link"):
             raise No("The recording is no longer where it was. Put it back, or add the message again.")
-        return add_job(name, "fetch")
+        return add_job(name, "record" if i.get("live") else "fetch")
     if not os.path.exists(at(name, "words.json")):
         return add_job(name, "prep")
     if i.get("setup") in ("teach", "auto") and not i.get("how"):
@@ -529,7 +564,9 @@ def carry_on(name):
 
 def progress(j):
     with lock:
-        before = queue.index(j) if j in queue else 0
+        before = [x for x in queue if x["kind"] != "record"].index(j) if j in queue and j["kind"] != "record" else 0
+    if not j["proc"] and j["kind"] == "record":
+        return {"kind": "record", "draft": False, "stage": "Opening the stream", "percent": None, "left": None}
     if not j["proc"]:
         return {"kind": j["kind"], "waiting": before or 1, "stage": "Waiting its turn"}
     s = glance(at(j["message"], "work", "live.json"), {})
@@ -538,6 +575,9 @@ def progress(j):
     done, total, left = s.get("done", 0), s.get("total", 0), s.get("left")
     if j["kind"] == "prep" and done > 20:
         left = round((time.time() - s["started"]) / done * (total - done))
+    if j["kind"] == "record":
+        return {"kind": "record", "draft": False, "stage": s.get("stage", "Opening the stream"), "percent": None, "left": None, "secs": s.get("secs", 0), "behind": s.get("behind", 0),
+                "height": s.get("height") or 0, "ending": os.path.exists(at(j["message"], "recording", "finish"))}
     return {"kind": j["kind"], "draft": j["draft"], "stage": s.get("stage", "Starting"), "percent": round(100 * done / total) if total else None, "left": left,
             "caption": s.get("caption", ""), "live": f"/media/{j['message']}/work/live.jpg?{s['at']:.1f}" if j["kind"] == "cut" and s.get("stage") == "Cutting" and done else None}
 
@@ -546,6 +586,8 @@ def command(j):
     n, i, py = j["message"], note(j["message"]), [sys.executable, "-u"]
     if j["kind"] == "fetch":
         return py + [os.path.join(SCRIPTS, "fetch.py"), i["link"], n]
+    if j["kind"] == "record":
+        return py + [os.path.join(SCRIPTS, "record.py"), i["link"], n, "--back", str(i["live"]["back"])]
     if j["kind"] == "prep":
         part = [x for k, f in (("--from", "start"), ("--to", "stop")) if i.get(f) is not None for x in (k, str(i[f]))]
         return py + [os.path.join(SCRIPTS, "prep.py"), i["source"], "--name", n, "--title=" + i["title"], "--words=" + ", ".join(settings()["words"])] + part
@@ -583,11 +625,14 @@ def worker():
     while True:
         wake.wait()
         with lock:
-            j = queue[0] if queue else None
+            j = next((j for j in queue if j["kind"] != "record"), None)
+            taping = any(j["kind"] == "record" for j in queue)
+            if j:
+                j["began"] = time.time()
             next_up = None if j or not warm else warm.pop(0)
             if not j and not next_up:
                 wake.clear()
-                guard.awake(False)
+                guard.awake(taping)                              # a recording keeps the laptop up too
                 continue
         guard.awake(True)
         if next_up:                                              # nothing to do: get previews ready before anyone asks
@@ -596,48 +641,66 @@ def worker():
             except (No, SystemExit, KeyError, OSError) as e:
                 print("preview:", next_up, e, file=sys.stderr, flush=True)
             continue
-        worked, j["began"] = False, time.time()
-        try:
-            cmd = command(j)
-            with lock:
-                if not j["stop"]:
-                    cmd, how = guard.below(cmd)
-                    j["proc"] = subprocess.Popen(cmd, cwd=PROJECT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                                 encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"), **how)
-            if j["proc"]:
-                if tie:
-                    tie(j["proc"])
-                for line in j["proc"].stdout:
-                    j["log"] = (j["log"] + line)[-6000:]
-                code = j["proc"].wait()
-                rep = at(j["message"], "out", f"{j['clip']}.report.json")
-                worked = code == 0 or (j["kind"] == "cut" and os.path.exists(rep) and os.path.getmtime(rep) >= j["began"])     # cut.py also says 1 for "look at this"
-            if worked:
-                finished(j)
-        except Exception as e:                                                                   # noqa: BLE001  the queue must outlive any one job
-            j["log"] += f"\nSTOP: {e}"
-            worked = False
+        work_on(j)
+
+
+def work_on(j):
+    """One job from start to finish."""
+    worked, j["began"] = False, time.time()
+    try:
+        cmd = command(j)
         with lock:
-            queue.remove(j)
-            where = (j["message"], j["clip"])
-            if j["stop"]:
-                for half in glob.glob(at(j["message"], "work", "**", "*.part.mp4"), recursive=True):       # up to a gigabyte each
-                    try:
-                        os.remove(half)
-                    except OSError:
-                        pass
-                if j["clip"] is None:
-                    failed[where] = "Stopped."
-            elif not worked:
-                print(j["log"], file=sys.stderr, flush=True)
-                said = j["log"].split("STOP: ")
-                failed[where] = said[-1].strip().split("\n")[0][:300] if len(said) > 1 else "It stopped before it finished. Try again."
-            elif j["clip"] is None:
+            if not j["stop"]:
+                cmd, how = guard.below(cmd)
+                j["proc"] = subprocess.Popen(cmd, cwd=PROJECT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                             encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"), **how)
+        if j["proc"]:
+            if tie:
+                tie(j["proc"])
+            for line in j["proc"].stdout:
+                j["log"] = (j["log"] + line)[-6000:]
+            code = j["proc"].wait()
+            rep = at(j["message"], "out", f"{j['clip']}.report.json")
+            worked = code == 0 or (j["kind"] == "cut" and os.path.exists(rep) and os.path.getmtime(rep) >= j["began"])     # cut.py also says 1 for "look at this"
+        if worked:
+            finished(j)
+    except Exception as e:                                                                   # noqa: BLE001  the queue must outlive any one job
+        j["log"] += f"\nSTOP: {e}"
+        worked = False
+    with lock:
+        queue.remove(j)
+        where = (j["message"], j["clip"])
+        if j["stop"]:
+            for half in glob.glob(at(j["message"], "work", "**", "*.part.mp4"), recursive=True):       # up to a gigabyte each
                 try:
-                    carry_on(j["message"])
-                except No as e:
-                    failed[where] = str(e)
-            keep()
+                    os.remove(half)
+                except OSError:
+                    pass
+            if j["clip"] is None:
+                failed[where] = "Stopped."
+        elif not worked:
+            print(j["log"], file=sys.stderr, flush=True)
+            said = j["log"].split("STOP: ")
+            failed[where] = said[-1].strip().split("\n")[0][:300] if len(said) > 1 else "It stopped before it finished. Try again."
+        elif j["clip"] is None:
+            try:
+                carry_on(j["message"])
+            except No as e:
+                failed[where] = str(e)
+        keep()
+        wake.set()
+
+
+def finish(name):
+    """Finish was pressed: the recording ends at this moment. Pressed again while it is catching up: it ends with what is in."""
+    j = job_of(name)
+    if not j or j["kind"] != "record":
+        raise No("Nothing is being recorded for this message.")
+    path = at(name, "recording", "finish")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    again = os.path.exists(path)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("now" if again else "soon")
 
 
 def stop(name, clip=None):
@@ -646,7 +709,7 @@ def stop(name, clip=None):
         if not j:
             return
         j["stop"] = True
-        if j is not queue[0]:
+        if not j.get("began") and j["kind"] != "record":
             queue.remove(j)
             keep()
             if clip is None:
@@ -675,6 +738,7 @@ def preview(name, key):
         engine.copies(pieces, source, info["length"], at(name, "work", "preview"), light)
         faces = engine.full_size({p: Faces(p) for p in {p["mp4"] for p in pieces}}, {"w": w, "h": h})
         soft = engine.softness(source, pieces, faces, at(name))
+    shots = engine.keep_cuts(shots, pieces, faces, fps)
     crop, _ = engine.aim(shots, pieces, faces, c, fps, engine.closest(soft))
     f = next(iter(faces.values()))
     crop = np.round(crop / [f.w, f.h, f.h], 4)

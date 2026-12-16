@@ -43,7 +43,7 @@ const SIZE = { tight: 'Close', medium: 'Medium', wide: 'Wide' }, PLACES = ['Inst
 /* what is open. S: every message, watched all the time. M: the one that is open, in full. */
 let S = { messages: [], words: [], flyer: null, ai: false }, M = null
 const s = {
-  page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', setup: 'teach',
+  page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', live: '0', setup: 'teach',
   opts: { pauses: true, captions: true, headline: true, card: true }, working: null, tool: 'clean', post: 'Instagram', note: false, more: false, many: null, place: null, hour: '18:00', week: 0,
   speaker: null, health: null, t: 0, sel: null, undo: [], shot: 0, reader: { clip: null, a: null, b: null },
 }

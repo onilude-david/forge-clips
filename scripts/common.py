@@ -282,8 +282,60 @@ def read_frames(path, start, count, w, h, fps, vf=""):
     p.wait()
 
 
+def camera_changes(f, fps):
+    """Where a recording that was already edited, such as a stream, goes to another camera: the frame each new picture begins at.
+    f is every frame as 64 x 36 colour points. A camera that swings is not a change: its frames move as much before and after, and its
+    colours stay. In a fade the middle is a mix of both ends, so it has less contrast than either. Only the points that differ are
+    compared, so a logo or a scripture banner that stays on the screen hides nothing."""
+    f, out, every = f.reshape(len(f), -1), [], max(1, round(fps / 15))
+
+    def colours(a, b):
+        q = f[max(0, a):b].reshape(-1, 3) // 43
+        return np.bincount(q[:, 0].astype(int) * 36 + q[:, 1] * 6 + q[:, 2], minlength=216) / max(1, len(q))
+
+    def kept(i, j):
+        """How much of the colour before i is still there from j on."""
+        return float(np.minimum(colours(i - 3, i + 1), colours(j, j + 4)).sum())
+
+    def contrast(v, where):
+        v = v.reshape(-1, 3)[where]
+        return float(np.sqrt(((v - v.mean(0)) ** 2).mean()))
+
+    step = np.concatenate([np.abs(np.diff(f[k:k + 1001].astype(np.int16), axis=0)).mean(1) for k in range(0, max(1, len(f) - 1), 1000)]) if len(f) > 1 else np.zeros(0)
+    for i in np.where(step > 6)[0]:
+        if 3 <= i < len(step) - 3 and step[i] > 2.2 * max(step[max(0, i - 4):i].max(), step[i + 1:i + 5].max()) and kept(i, i + 1) < 0.8 and kept(i, i + 3) < 0.8:      # a flash comes back
+            out.append(int(i) + 1)
+    found = []
+    for w in (round(fps * s) for s in (0.33, 0.53, 0.8, 1.13, 1.53)):
+        for i in range(0, len(f) - w, every):
+            a, b = f[i].astype(np.float32), f[i + w].astype(np.float32)
+            d = b - a
+            size = float((d * d).mean())
+            if size < 500 or any(i - 3 <= c <= i + w + 3 for c in out):
+                continue
+            share, off = [], []
+            for k in (0.25, 0.5, 0.75):
+                m = f[i + round(w * k)] - a
+                share.append(float(m @ d / (d @ d)))
+                off.append(float(((m - share[-1] * d) ** 2).mean() / size))
+            if max(off) > 0.2 or not (0.25 < share[1] < 0.75 and share[0] < share[1] < share[2]):
+                continue
+            where = np.abs(d).reshape(-1, 3).max(1) > 30
+            stay = kept(i, i + w)
+            if not (max(off) < 0.12 and stay < 0.72 or stay < 0.5 and where.mean() > 0.6):
+                continue
+            mix = contrast(a + share[1] * d, where)
+            over = (contrast(f[i + w // 2].astype(np.float32), where) - mix) / ((contrast(a, where) + contrast(b, where)) / 2 - mix + 1e-3)
+            if -0.3 < over < 0.5:
+                found.append((max(off) + abs(share[1] - 0.5) * 0.2, int(i + w // 2), w))
+    for _, c, w in sorted(found):
+        if all(abs(c - x) > max(w, fps * 0.6) for x in out):
+            out.append(c)
+    return sorted(out)
+
+
 class Faces:
-    """Where his face is, five times a second, in the working copy's pixels."""
+    """Where his face is, five times a second, in the working copy's pixels. cuts are the seconds where the recording itself changes camera."""
     FPS = 5
 
     def __init__(self, path):
@@ -295,6 +347,9 @@ class Faces:
         else:
             raw = self._detect(path, info)
             save(cache, raw, spare=False)
+        if isinstance(raw, list):                                # kept from before edited recordings were understood
+            raw = {"faces": raw, "cuts": []}
+        self.cuts, raw = raw["cuts"], raw["faces"]
         self.found = sum(1 for r in raw if r) / max(1, len(raw))
         self.track = self._follow(raw)
 
@@ -303,43 +358,111 @@ class Faces:
         sh = int(round(sw * self.h / self.w / 2)) * 2
         sw = sw // 2 * 2
         det = cv2.FaceDetectorYN.create(YUNET, "", (sw, sh), 0.65, 0.3, 50)
-        k, out = self.w / sw, []
-        for f in read_frames(path, 0, max(1, int(info["dur"] * self.FPS)), sw, sh, self.FPS, f"fps={self.FPS},scale={sw}:{sh}"):
-            _, faces = det.detect(np.ascontiguousarray(f))
-            out.append([[float((x + w / 2) * k), float((y + h / 2) * k), float(h * k), float(r[14])]
-                        for r in (faces if faces is not None else []) for x, y, w, h in [r[:4]]])
-        return out
+        k, out, clothes = self.w / sw, [], []
+        small = f"{path}.{os.getpid()}.tiny"                     # read once, used twice: the faces, and every frame tiny for the camera changes
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-i", path, "-map", "0:v:0", "-vf", f"fps={self.FPS},scale={sw}:{sh},scale=in_color_matrix=bt709:out_range=pc,format=bgr24",
+                              "-f", "rawvideo", "-", "-map", "0:v:0", "-vf", "scale=64:36:flags=area,format=rgb24", "-f", "rawvideo", small], stdout=subprocess.PIPE)
+        try:
+            while len(buf := p.stdout.read(sw * sh * 3)) == sw * sh * 3:
+                f = np.frombuffer(buf, np.uint8).reshape(sh, sw, 3)
+                _, faces = det.detect(np.ascontiguousarray(f))
+                faces = faces if faces is not None else []
+                out.append([[float((x + w / 2) * k), float((y + h / 2) * k), float(h * k), float(r[14])] for r in faces for x, y, w, h in [r[:4]]])
+                clothes.append([self._wears(f, *r[:4]) for r in faces])
+            p.stdout.close()
+            if p.wait() or not out:
+                die(f"could not read pictures from {path}")
+            cuts = [round(c / info["fps"], 3) for c in camera_changes(np.fromfile(small, np.uint8).reshape(-1, 36, 64, 3), info["fps"])]
+        finally:
+            if os.path.exists(small):
+                os.remove(small)
+        if cuts:                                                 # other people may be on the screen: know him by what he wears
+            out = [[f + [c] for f, c in zip(a, b)] for a, b in zip(out, clothes)]
+        return {"faces": out, "cuts": cuts}
+
+    @staticmethod
+    def _wears(f, x, y, w, h):
+        """The colours just below a face, as 40 shares."""
+        box = f[int(max(0, y + h * 1.25)):int(max(0, y + h * 2.6)), int(max(0, x - w * 0.5)):int(max(0, x + w * 1.5))]
+        if box.shape[0] < 4 or box.shape[1] < 4:
+            return None
+        hsv = cv2.cvtColor(cv2.resize(box, (24, 24), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2HSV).reshape(-1, 3).astype(int)
+        plain = (hsv[:, 1] < 50) | (hsv[:, 2] < 45)              # white, grey and black have no hue
+        at = np.where(plain, 36 + np.minimum(3, hsv[:, 2] // 64), hsv[:, 0] // 15 * 3 + np.minimum(2, hsv[:, 2] // 86))
+        return [round(float(v), 3) for v in np.bincount(at, minlength=40) / len(at)]
+
+    def _spans(self, n):
+        """The samples that belong to each camera: [(first, last + 1)]"""
+        at = [0] + [min(n, int(np.ceil(c * self.FPS - 1e-6))) for c in self.cuts] + [n]
+        return list(zip(at, at[1:]))
 
     def _follow(self, raw):
-        """One person through the recording: big and near where he just was beats big alone."""
-        prev, rows = None, []
-        for faces in raw:
-            if not faces:
-                rows.append([np.nan] * 3)
-                continue
-            def score(f):
-                s = f[2] * f[3]
-                if prev is not None:
-                    s *= np.exp(-np.hypot(f[0] - prev[0], f[1] - prev[1]) / (0.18 * self.w))
-                return s
-            prev = max(faces, key=score)
-            rows.append(prev[:3])
-        arr = np.array(rows, float)
-        good = ~np.isnan(arr[:, 0])
-        if not good.any():
+        """One person through the recording: big and near where he just was beats big alone. After a camera change it is the one in his clothes.
+        Where he is not to be seen, away says so and the place is the middle of the picture."""
+        spans = self._spans(len(raw))
+        self.away, still = np.zeros(len(spans), bool), np.zeros(len(spans), bool)
+
+        def walk(a, b, him=None):
+            prev, rows, worn = None, [], []
+            for faces in raw[a:b]:
+                def score(f):
+                    s = f[2] * f[3]
+                    if prev is not None:
+                        s *= np.exp(-np.hypot(f[0] - prev[0], f[1] - prev[1]) / (0.18 * self.w))
+                    if him is not None:
+                        s *= 0.02 + (np.minimum(him, f[4]).sum() if f[4] else 0.2) ** 2
+                    return s
+                prev = max(faces, key=score) if faces else prev
+                rows.append(prev[:3] if faces else [np.nan] * 3)
+                if faces and len(prev) > 4 and prev[4]:
+                    worn.append(prev[4])
+            return np.array(rows, float).reshape(-1, 3), np.median(worn, 0) if worn else None
+        seen = [walk(a, b) for a, b in spans]
+        if self.cuts:
+            same = lambda x, y: 0.0 if x is None or y is None else float(np.minimum(x, y).sum())     # noqa: E731
+            long = [np.sum(~np.isnan(r[:, 0])) * (np.nanmedian(r[:, 2]) / self.h if (~np.isnan(r[:, 0])).any() else 0) for r, _ in seen]
+            him = seen[int(np.argmax([sum(n for (_, v), n in zip(seen, long) if same(u, v) > 0.6) for _, u in seen]))][1]
+            if him is not None:
+                for i, (a, b) in enumerate(spans):
+                    seen[i] = walk(a, b, him)
+                    like, crowd = same(him, seen[i][1]), np.median([len(r) for r in raw[a:b]] or [0])
+                    others = [f[2] for r in raw[a:b] for f in r]
+                    stands_out = crowd < 8 or np.nanmedian(seen[i][0][:, 2]) > 1.5 * np.median(others)
+                    xs = seen[i][0][:, 0]
+                    xs = xs[~np.isnan(xs)]
+                    still[i] = like < 0.62 and (len(xs) < 0.6 * (b - a) or len(xs) > 1 and np.abs(np.diff(xs)).max() > 0.1 * self.w)     # not surely him, and the eye jumps from one face to the next
+                    self.away[i] = crowd >= 5 and (like < 0.62 or not stands_out)     # many faces of one size is the congregation. With few, the best one is followed
+        arr = np.concatenate([r for r, _ in seen]) if seen else np.zeros((0, 3))
+        if np.isnan(arr[:, 0]).all():
             return None
-        n = np.arange(len(arr))
-        for c in range(3):
-            col = np.interp(n, n[good], arr[good, c])
-            pad = np.pad(col, 2, mode="edge")
-            arr[:, c] = [np.median(pad[i:i + 5]) for i in range(len(col))]
+        for i, (a, b) in enumerate(spans):
+            good = ~np.isnan(arr[a:b, 0])
+            if b <= a:
+                continue
+            if self.cuts and (self.away[i] or not good.any()):
+                self.away[i] = True
+                arr[a:b] = self.w / 2, self.h * 0.3, self.h * 0.1
+                continue
+            if still[i]:                                         # so the picture holds where most of it was
+                arr[a:b] = np.nanmedian(arr[a:b], 0)
+                continue
+            n = np.arange(b - a)
+            for c in range(3):
+                pad = np.pad(np.interp(n, n[good], arr[a:b, c][good]), 2, mode="edge")
+                arr[a:b, c] = [np.median(pad[k:k + 5]) for k in n]
         return arr
 
-    def span(self, a, b):
-        i = int(np.clip(a * self.FPS, 0, len(self.track) - 1))
-        return self.track[i:max(i + 1, int(np.ceil(b * self.FPS)))]
+    def camera(self, t):
+        """Which stretch between camera changes a second falls in."""
+        return np.searchsorted(self.cuts, np.asarray(t) + 1e-4, side="right")
+
+    def sees(self, t):
+        """Is he the one on the screen?"""
+        return bool(self.track is not None and not self.away[int(self.camera(t))])
 
     def at(self, t):
-        x = np.clip(np.asarray(t) * self.FPS, 0, len(self.track) - 1)
+        spans = np.array(self._spans(len(self.track)))[self.camera(t)]
+        low = np.minimum(spans[..., 0], len(self.track) - 1)
+        x = np.clip(np.asarray(t) * self.FPS, low, np.maximum(low, spans[..., 1] - 1))
         n = np.arange(len(self.track))
         return [np.interp(x, n, self.track[:, c]) for c in range(3)]

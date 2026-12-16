@@ -17,6 +17,17 @@ Double-click **Start the studio.cmd** (on a Mac, **Start the studio.command**). 
 4. **Approve:** the media lead approves or sends it back with a note. Any later change goes back to the lead.
 5. **Calendar:** give it a day. On the day, save the video, copy the text and post it. The studio does not post by itself.
 
+### Clips from a stream
+
+- **It has ended.** Paste its YouTube link and fill in "He starts at" and "He ends at". Only that part is fetched, with a few seconds around it.
+- **It is live now.** Paste the link, choose "Now" or how many minutes ago to begin, and press **Start recording**. Press **Finish** when he is done:
+  it catches up to that moment, then reads the recording. **End it now** skips the catching up. **Stop** keeps what is recorded, and **Carry on** goes on from there
+  for as long as YouTube still has the minutes between.
+- YouTube keeps between 15 minutes and an hour to go back to, if the church's stream lets viewers rewind. If not, only "Now" is offered: start early.
+- On slow internet it records a smaller picture so that nothing is lost, and says so. The same link gives the sharp picture once the stream has ended and YouTube has saved it.
+- Other messages can be cut while it records, but leave the laptop to it if it is slow.
+- Where the stream changes camera, our shots change with it. Over the congregation the picture holds still.
+
 The sermon title and his name stand low in every clip of a message. Change them in Edit, Captions; clips already cut then need a new cut.
 
 Saved videos go to `Videos/Forge clips`. Suggestions need Claude Code installed and signed in on the laptop; without it, or without
@@ -71,7 +82,9 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/align.py` | tightens the word times (WhisperX, in its own environment at `~/.cache/video-editor/whisperx-venv`) |
 | `scripts/cut.py` | the edit: pauses, shot sizes, following him, colour, captions, sound, cover |
 | `scripts/check.py` | measures a finished clip and makes the contact sheet |
-| `scripts/fetch.py` | downloads a pasted link with yt-dlp |
+| `scripts/fetch.py` | downloads a pasted link with yt-dlp, or only the part that is wanted |
+| `scripts/record.py` | records from a stream that is live, through lost internet and a closed laptop |
+| `scripts/stream.py` | what YouTube offers of a live stream, and the clocks inside its pieces |
 | `scripts/suggest.py` | suggests moments, flags misheard words, writes post text |
 | `scripts/voice.py` | his voice apart from the instruments (Demucs, in its own environment) |
 | `scripts/doctor.py` | is this laptop ready, and what to do about each gap |
@@ -94,11 +107,12 @@ Welterweight, Tusker Grotesk 5800 Super, Montserrat Black and SemiBold, from `fo
 
 - It follows one person. A conversation between two people needs shots chosen by hand (`"shots"` in `clips.json`).
 - Reaction shots need real footage of the congregation (`"crowd"` in `clips.json`).
-- A recording that already has cuts or graphics in it, such as a livestream, will follow whoever is on screen.
-- A stream is clipped after it ends, from its YouTube link. While it is still live the studio says so and waits for the finished video.
-- A link is fetched whole, even when only part of it is wanted, so a stream of several hours needs a lot of space and data.
+- Words and banners that are part of a stream's own picture stay in it, and a wide scripture banner lands behind the sermon title. The camera file has none.
+- In a stream he is known by his clothes. A close shot of somebody else, alone on the screen, is followed like him.
+- Only part of a Google Drive file cannot be fetched: those come whole. Live recording is for YouTube only.
+- A recording ends by itself when the laptop has less than about 1.5 GB left.
 
 ## Is everything working?
 
-`python tests/api_check.py <a short recording>` calls every request the page can make, on a studio of its own, through to a finished clip.
+`python tests/api_check.py <a short recording> [a live stream's link]` calls every request the page can make, on a studio of its own, through to a finished clip.
 It needs the internet. Without the internet a camera file can still be read, cut and saved; only links, Claude's suggestions and post text need it.
