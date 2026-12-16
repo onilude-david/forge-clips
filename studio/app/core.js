@@ -19,6 +19,7 @@ const I = {
   edit: '<path d="m4 20 1-4L16 5l3 3L8 19z"/>',
   undo: '<path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 5 5v1"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
+  down: '<path d="m6 10 6 6 6-6"/>',
   next: '<path d="m10 6 6 6-6 6"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.5"/>',
@@ -36,8 +37,8 @@ const I = {
   ear: '<path d="M8 19c0 2-3 2-3-1 0-6 2-13 8-13a5.500 5.500 0 0 1 3 10c-2 1.500-2 5-5 5M9 11a3.500 3.500 0 0 1 7 0"/>',
 }
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`
-const G = [['Hook', 30], ['Weight', 25], ['Fire', 20], ['Use', 15], ['Share', 10]]      // the playbook's score
-const ST = { new: 'To choose', cutting: 'Cutting', changed: 'Changed since the cut', review: 'To approve', back: 'Sent back', approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted' }
+const G = [['Hook', 30, 'The first sentence carries tension'], ['Weight', 25, 'One line people will repeat'], ['Fire', 20, 'His voice rises, the room answers'], ['Use', 15, 'It calls the hearer to act'], ['Share', 10, 'Someone would send it to a friend']]      // the playbook's score
+const ST = { new: 'To choose', cutting: 'Cutting', changed: 'To cut again', review: 'To approve', back: 'Sent back', approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted' }
 const SIZE = { tight: 'Close', medium: 'Medium', wide: 'Wide' }, PLACES = ['Instagram', 'TikTok', 'YouTube']
 
 /* what is open. S: every message, watched all the time. M: the one that is open, in full. */
@@ -45,7 +46,7 @@ let S = { messages: [], words: [], flyer: null, ai: false }, M = null
 const s = {
   page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', live: '0', setup: 'teach',
   opts: { pauses: true, captions: true, headline: true, card: true }, working: null, tool: 'clean', post: 'Instagram', note: false, more: false, many: null, place: null, hour: '18:00', week: 0,
-  speaker: null, health: null, t: 0, sel: null, undo: [], shot: 0, reader: { clip: null, a: null, b: null },
+  speaker: null, health: null, folds: {}, t: 0, sel: null, undo: [], shot: 0, reader: { clip: null, a: null, b: null },
 }
 const cur = () => M?.clips.find(c => c.id === s.clip)
 const every = () => S.messages.flatMap(m => m.clips)
@@ -76,7 +77,7 @@ function tokens(c) {
   })
   return out
 }
-const said = c => c.parts.map(([a, b]) => M.words.slice(a, b + 1).map(w => w[0]).join(' ')).join(' ... ')
+const said = c => { const D = new Set(c.drop || []), fix = c.corrections || {}; return c.parts.map(([a, b]) => M.words.slice(a, b + 1).map((w, i) => D.has(a + i) ? '' : fix[a + i] || w[0]).filter(Boolean).join(' ')).filter(Boolean).join(' ... ') }   // as the video says it
 const wordTime = (c, i) => (c.time.find(w => w[0] >= i) || c.time.at(-1))[1]
 const wordAt = (c, t) => (c.time.findLast(w => w[1] <= t + .02) || c.time[0])[0]
 const shotAt = (c, t) => Math.max(0, c.shots.findLastIndex(h => h.at <= t + .01))

@@ -19,7 +19,7 @@ Double-click **Start the studio.cmd** (on a Mac, **Start the studio.command**). 
 
 ### Clips from a stream
 
-- **It has ended.** Paste its YouTube link and fill in "He starts at" and "He ends at". Only that part is fetched, with a few seconds around it.
+- **It has ended.** Paste its YouTube link and, under "Only a part, or one subject", fill in "He starts at" and "He ends at". Only that part is fetched, with a few seconds around it.
 - **It is live now.** Paste the link, choose "Now" or how many minutes ago to begin, and press **Start recording**. Press **Finish** when he is done:
   it catches up to that moment, then reads the recording. **End it now** skips the catching up. **Stop** keeps what is recorded, and **Carry on** goes on from there
   for as long as YouTube still has the minutes between.
@@ -94,7 +94,7 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `studio/keep.py` | daily copies, room on the disk, staying awake |
 | `studio/desk.py` | everything the studio does: messages, clips, the queue, approval, calendar |
 | `studio/server.py` | serves the studio to this computer only |
-| `studio/app/` | the five screens |
+| `studio/app/` | the six screens |
 | `studio/kept/` | the word list and the end card picture |
 | `docs/` | studies of OpusClip, Vizard, Castmagic, Munch and Dumme, and what we adopt |
 | `scripts/models/` | YuNet face detector (OpenCV Zoo, MIT licence) |

@@ -48,7 +48,7 @@ async function openMsg(name, then = 'clips') {
 
 let sayT
 const say = (t, act, fn) => { const b = $('#say'); b.textContent = t; if (act) { const x = document.createElement('button'); x.textContent = act; x.onclick = () => { b.classList.remove('on'); fn() }; b.append(x) } b.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => b.classList.remove('on'), act ? 8000 : 4200) }
-const go = p => { stopPlay(); hidePop(); flush(); Object.assign(s, { page: p, note: false, shot: 0 }); if (p === 'edit') s.undo = []; if (p === 'look') feel(); location.hash = p + (M ? '/' + M.name : ''); document.activeElement?.blur(); draw() }
+const go = p => { stopPlay(); hidePop(); flush(); Object.assign(s, { page: p, note: false, shot: 0 }); if (p === 'edit') s.undo = []; if (p === 'look') feel(); location.hash = p + (M ? '/' + M.name : ''); document.activeElement?.blur(); draw(); const h = $('#page h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }
 const feel = () => get('health').then(h => { s.health = h; if (s.page === 'look') typing() ? late = true : draw() }).catch(() => {})
 const tell = async (fn, done) => { try { const r = await fn(); await watch(true); if (done) say(done); return r } catch (e) { say(e.message); watch(true) } }
 
@@ -80,7 +80,8 @@ function showPop() {
   $('.pop')?.remove(); if (!s.sel) return
   const T = chosen(), one = T.length === 1 && T[0], e = $(`.tok[data-i="${range()[0]}"]`); if (!T.length || !e) return
   const r = e.getBoundingClientRect(), p = document.createElement('div'), b = (a, i, t) => `<button data-a="${a}">${ic(i)}${t}</button>`, pause = one && one.k === 'pause'
-  p.className = 'pop'
+  p.className = 'pop'; p.setAttribute('role', 'toolbar'); p.setAttribute('aria-label', 'What to do with the chosen words')
+  $('#heard').textContent = T.map(t => t.k === 'pause' ? 'pause' : t.x).join(' ') + (T.every(t => t.cut) ? ', not in the video' : '') + (T.some(t => t.gold) ? ', gold' : '') + (T.some(t => t.unsure) ? ', not heard clearly' : '')
   p.innerHTML = b('from', 'play', 'Play from here') + (one.unsure && one.maybe ? b('fixto', 'edit', `Change to “${esc(one.maybe)}”`) : '') + (T.some(t => t.unsure) ? b('right', 'check', 'It is right') : '') + (T.every(t => t.cut) ? b('restore', 'undo', pause ? 'Keep the pause' : 'Bring back') : T.some(t => t.keep) ? '' : b('remove', 'cut', pause ? 'Shorten' : 'Remove'))
     + (T.some(t => t.k !== 'pause') ? b('gold', 'gold', 'Gold') : '') + (T.every(t => !t.cut || t.k === 'pause') && !pause ? b('whole', 'lock', T.every(t => t.keep) ? 'Let it be cut' : 'Keep whole') : '') + (one && !pause ? b('spell', 'edit', 'Fix spelling') : '') + (s.tool === 'ref' && cur().scripture?.length && one && !pause ? b('verse', 'book', 'Verse starts here') : '')
   document.body.append(p)
@@ -94,13 +95,35 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('pointerover', e => { const t = e.target.closest?.('.tok'); if (t && drag != null) { s.sel = [s.sel[0], +t.dataset.i]; showSel() } })
 document.addEventListener('pointerup', () => { if (drag != null) { drag = null; showPop() } })
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') hidePop()
-  if (e.key === ' ' && e.target === document.body && $('.phone .play')) { e.preventDefault(); return play() }
+  const at = e.target, step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+  if (e.key === 'Escape') {
+    const back = at.closest?.('.pop'); hidePop()
+    if (back) return $('[data-k="run"]')?.focus()
+    if (s.note) { s.note = false; draw(); return $('[data-a="note"]')?.focus() }
+  }
+  const tools = step && at.tagName === 'BUTTON' && at.closest('.pop, [role=tablist]')
+  if (tools) {                                                     // along a row of tools
+    const L = $$('button', tools), n = L[(L.indexOf(at) + step + L.length) % L.length]
+    e.preventDefault(); n.focus(); if (n.getAttribute('role') === 'tab') n.click()
+    return
+  }
+  if (/^Arrow(Up|Down)$/.test(e.key) && at.matches?.('.ln')) {       // from line to line of the whole message
+    const n = step > 0 ? at.nextElementSibling : at.previousElementSibling; e.preventDefault()
+    if (n?.matches('.ln')) { at.tabIndex = -1; n.tabIndex = 0; s.at = +n.dataset.v; n.focus() }
+    return
+  }
+  if (e.key === ' ' && /^(BODY|H1)$/.test(e.target.tagName) && $('.phone .play')) { e.preventDefault(); return play() }
   if (e.target.dataset?.k !== 'run') return
   if (/^Arrow(Left|Right)$/.test(e.key)) {
     const d = e.key === 'ArrowRight' ? 1 : -1; let b = (s.sel ? s.sel[1] : -1) + d; if (s.tok[b]?.k === 'join') b += d
     b = Math.max(0, Math.min(s.tok.length - 1, b)); s.sel = e.shiftKey && s.sel ? [s.sel[0], b] : [b, b]; showSel(); showPop()
-  } else if (/^(Delete|Backspace)$/.test(e.key) && s.sel) acts.remove()
+  } else if (/^(ArrowUp|ArrowDown|Home|End)$/.test(e.key)) {          // the word above or below, the first, the last
+    const L = $$('.tok'), r = $(`.tok[data-i="${s.sel ? s.sel[1] : 0}"]`).getBoundingClientRect(), off = q => Math.abs(q.top - r.top) * 4 + Math.abs(q.left - r.left)
+    const near = L.map(x => [x, x.getBoundingClientRect()]).filter(([, q]) => e.key === 'ArrowDown' ? q.top > r.top + 12 : q.top < r.top - 12).sort(([, p], [, q]) => off(p) - off(q))[0]?.[0]
+    const to = e.key === 'Home' ? L[0] : e.key === 'End' ? L.at(-1) : near
+    if (to) { const b = +to.dataset.i; s.sel = e.shiftKey && s.sel ? [s.sel[0], b] : [b, b]; to.scrollIntoView({ block: 'nearest' }); showSel(); showPop() }
+  } else if (e.key === 'Enter' && s.sel) $('.pop button')?.focus()
+  else if (/^(Delete|Backspace)$/.test(e.key) && s.sel) acts.remove()
   else if (e.key === ' ') play()
   else return
   e.preventDefault()
@@ -140,7 +163,7 @@ const acts = {
   /* choosing by hand */
   'whole-msg': () => { s.reader = { clip: null, a: null, b: null }; go('read') }, part: () => { s.reader = { clip: s.clip, a: null, b: null }; s.find = ''; go('read'); $(`[data-k="ln-${lineOf(cur().parts.at(-1)[1])}"]`)?.scrollIntoView({ block: 'center' }) },
   line: e => {
-    const n = +e.v, r = s.reader, q = s.find.trim()
+    const n = s.at = +e.v, r = s.reader, q = s.find.trim()
     if (r.a == null) r.a = r.b = n; else if (r.a === r.b && r.a === n) r.a = r.b = null; else if (n < r.a) r.a = n; else if (n > r.b) r.b = n; else r.a = r.b = n
     if (q) s.find = ''; draw(); if (q) $(`[data-k="ln-${n}"]`)?.scrollIntoView({ block: 'center' })
   },
@@ -160,10 +183,11 @@ const acts = {
   saveall: () => tell(async () => { for (const c of M.clips) if (c.final && ['approved', 'scheduled'].includes(c.state)) await onClip('save', {}, c.id) }).then(() => say(`Saved in ${S.films || 'Videos'}, in the folder “Forge clips”.`, 'Open the folder', () => ask('reveal'))),
   bringback: e => tell(() => onClip('off', { off: false }, e.id)), again: () => tell(() => onClip('again'), 'Sent to the lead again.'),
   no: () => { const id = s.clip, t = cur().title; tell(() => onClip('off', { off: true })).then(() => say(`“${t}” is off the list.`, 'Bring it back', () => tell(() => onClip('off', { off: false }, id)))) },
-  approve: () => tell(() => onClip('approve'), cur().final ? 'Approved. Now it can be given a posting day.' : 'Approved. The full-quality video is being made.'),
+  approve: () => tell(() => onClip('approve'), cur().final ? 'Approved. Now it can be given a posting day.' : 'Approved. The final is being made.'),
   note: () => { s.note = !s.note; draw(); $('[data-k="notebox"]')?.focus() },
   tocal: () => { const c = cur(); s.place = c.message + '/' + c.id; if (c.day) { const d = new Date(), a = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()); s.week = Math.floor((new Date(c.day + 'T12:00') - a) / 6048e5) } go('cal') },
   toapprove: () => { const c = every().find(c => c.state === 'review'); acts.open({ m: c.message, id: c.id }) },
+  unfold: e => { s.folds[e.v] = true; draw() },
   week: e => { s.week = +e.v ? s.week + +e.v : 0; draw() }, place: e => { s.place = e.v; draw() },
   put: e => { const [m, k] = s.place.split('/'); tell(() => ask('plan', { message: m, clip: k, day: e.v, hour: s.hour }), `Set for ${dated(e.v)} at ${hour(s.hour)}.`) },
   unplan: () => tell(() => onClip('plan', { day: null }), 'Taken off the calendar. It is still approved.'), posted: () => tell(() => onClip('posted', { posted: true }), 'Marked as posted.'), unposted: () => tell(() => onClip('posted', { posted: false })),
@@ -193,7 +217,7 @@ const acts = {
   space: async () => { s.busy = 'space'; draw(); try { const r = await ask('space'); Object.assign(s.health, r); say(`Done. ${gb(r.won)} is free again.`) } catch (e) { say(e.message) } s.busy = ''; watch(true) },
   flyer: () => tell(() => ask('flyer')), unword: e => tell(() => ask('words', { words: S.words.filter((_, i) => i !== +e.v) })),
 }
-const chose = f => Object.assign(s, { src: f, title: s.title || f.name, working: null, err: '' })
+const chose = f => { Object.assign(s, { src: f, title: s.title || f.name, working: null, err: '' }); if (f.link && !f.live && f.seconds > 3600) s.folds.part = true }   // a long stream: say which part, so only that is fetched
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acts[b.dataset.a](b.dataset) })
 document.addEventListener('input', e => {
@@ -217,6 +241,7 @@ document.addEventListener('change', e => {
   if (d.clip) change({ [d.clip]: e.target.checked })
   if (d.set) { s[d.set] = e.target.value; draw() }
 })
+document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) s.folds[k] = e.target.open }, true)
 document.addEventListener('focusout', () => setTimeout(() => { if (late && !typing() && !s.sel) draw() }, 60))
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('gone') }, true)
 document.addEventListener('submit', e => {
