@@ -3,6 +3,8 @@ import ctypes
 import glob
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import time
 import zipfile
@@ -78,16 +80,55 @@ def needs(kind, seconds=0, height=1080, draft=False):
 
 # ---------- the laptop ----------
 def awake(on):
-    """Keep Windows from sleeping in the middle of a long message. The screen stays on too:
+    """Keep the computer from sleeping in the middle of a long message. The screen stays on too:
     on a newer laptop the whole machine sleeps as soon as the screen does. Closing the lid still puts it to sleep. Call it from the thread that works."""
+    global coffee
     if os.name == "nt":
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000003 if on else 0))
+    elif sys.platform == "darwin":
+        if on and (coffee is None or coffee.poll() is not None):
+            coffee = subprocess.Popen(["caffeinate", "-dis", "-w", str(os.getpid())])            # it goes when the studio goes
+        elif not on and coffee:
+            coffee.terminate(), coffee.wait()
+            coffee = None
+
+
+coffee = None
+
+
+def below(cmd):
+    """How to start a job so the page stays quick, and so that it can be stopped with everything it started: (command, options)."""
+    if os.name == "nt":
+        return cmd, {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS}
+    return ["nice", "-n", "5", *cmd], {"start_new_session": True}
+
+
+def stop(p):
+    """Stop a job started with below(), and the programs it started."""
+    if p and p.poll() is None:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+        else:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def open_folder(path):
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        subprocess.run(["open", path])
 
 
 def leash():
-    """A Windows job object: whatever is tied to it stops when the studio stops, even when its window is closed or it is killed."""
+    """Whatever is tied to it stops when the studio stops, even when its window is closed or it is killed. Windows has job objects for
+    this. On a Mac a small watcher looks once a second whether the studio is still there."""
     if os.name != "nt":
-        return None
+        watch = 'while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do sleep 1; done; kill -0 "$1" 2>/dev/null || kill -s KILL -- "-$2" 2>/dev/null'
+        quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        return lambda p: subprocess.Popen(["/bin/sh", "-c", watch, "watch", str(os.getpid()), str(p.pid)], start_new_session=True, **quiet)
     from ctypes import wintypes as w
     k = ctypes.WinDLL("kernel32", use_last_error=True)
 

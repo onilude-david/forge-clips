@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 import desk
+import keep as guard
 from desk import MESSAGES, No, at
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +33,7 @@ ASK = {
     "words": lambda d: desk.settings(words=[w for w in dict.fromkeys(" ".join(str(x).split())[:40] for x in d["words"]) if w][:200]) and None,
     "flyer": lambda d: desk.set_flyer(),
     "space": lambda d: desk.make_space(),
-    "reveal": lambda d: os.startfile(desk.saved_to()) if os.path.isdir(desk.saved_to()) else None,
+    "reveal": lambda d: guard.open_folder(desk.saved_to()) if os.path.isdir(desk.saved_to()) else None,
 }
 MESSAGE = {
     "resume": lambda n, d: desk.carry_on(n),

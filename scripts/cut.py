@@ -46,7 +46,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common import (CAPTION_AIR, CAPTION_CAP, CAPTION_FONT, CHAR, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE,
-                    SR, W, Faces, Live, die, light, load, mezz, out_fps, probe, read_frames, run, save)
+                    SR, W, Faces, Live, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
 
 FACE = {"tight": 0.150, "medium": 0.105}                         # his face as a share of the frame height
 FACE_Y = {"tight": 0.270, "medium": 0.250, "wide": 0.250}        # where its centre sits
@@ -576,7 +576,7 @@ def loudness(path, chain="anull"):
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r)[-1]), float(re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", r)[-1])
 
 
-VOICE = (os.path.join(os.path.expanduser("~"), ".cache", "video-editor", "clearvoice-venv", "Scripts", "python.exe"),
+VOICE = (own_python("clearvoice-venv"),
          os.path.join(os.path.expanduser("~"), ".cache", "forge-voice", "htdemucs.th"))
 
 
@@ -769,7 +769,7 @@ def srt(groups, path):
 def cut(folder, name, clip, message, words, draft):
     work, out = os.path.join(folder, "work"), os.path.join(folder, "out")
     os.makedirs(work, exist_ok=True), os.makedirs(out, exist_ok=True)
-    source = message["source"]
+    source = here(message["source"], folder)
     if not os.path.exists(source):
         die(f"the recording has moved: {source}")
     print(f"{name}: copying and tracking", flush=True)

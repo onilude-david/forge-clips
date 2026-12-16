@@ -9,7 +9,7 @@ Design system: `design-systems/the-forge/`. The standard, with the CCI study and
 
 ## The studio
 
-Double-click **Start the studio.cmd**. It opens http://localhost:4388 in the browser. Keep its window open while working.
+Double-click **Start the studio.cmd** (on a Mac, **Start the studio.command**). It opens http://localhost:4388 in the browser. Keep its window open while working.
 
 1. **Home:** paste a YouTube or Google Drive link, or add the camera file. Choose the part, the title and who picks the moments.
 2. **Clips:** read each suggested moment and why. Cut it, edit it first, or leave it. Or open the whole message and choose by hand.
@@ -75,7 +75,8 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/suggest.py` | suggests moments, flags misheard words, writes post text |
 | `scripts/voice.py` | his voice apart from the instruments (Demucs, in its own environment) |
 | `scripts/doctor.py` | is this laptop ready, and what to do about each gap |
-| `setup.ps1`, `requirements.txt` | sets up another laptop |
+| `setup.ps1`, `setup.sh`, `requirements.txt` | sets up another laptop: Windows, Mac |
+| `fonts/` | the Forge fonts, carried with the folder; not in the repo |
 | `tests/` | what the studio promises, tested |
 | `studio/keep.py` | daily copies, room on the disk, staying awake |
 | `studio/desk.py` | everything the studio does: messages, clips, the queue, approval, calendar |
@@ -87,7 +88,7 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `messages/<name>/` | one folder per message. `work/` can be deleted at any time |
 
 Needs: ffmpeg, yt-dlp, and Python with `faster-whisper`, `opencv-python-headless`, `numpy` and `pillow`. Fonts: Champion HTF
-Welterweight, Tusker Grotesk 5800 Super, Montserrat Black and SemiBold, from the Windows user font folder.
+Welterweight, Tusker Grotesk 5800 Super, Montserrat Black and SemiBold, from `fonts/`, or else the fonts installed on the computer.
 
 ## Limits
 

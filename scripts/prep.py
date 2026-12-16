@@ -22,11 +22,11 @@ import wave
 
 import numpy as np
 
-from common import MESSAGES, Live, die, load, out_fps, probe, run, save
+from common import MESSAGES, Live, die, load, out_fps, own_python, probe, run, save
 
 PROMPT = ("The Forge International, Revivalist Oluwanifemi Dahunsi, Badagry, Aradagun, Holy Ghost, Holy Spirit, "
           "consecration, Kairos, revival, apostolic, anointing, Ephesians, Corinthians, Jeremiah, Hallelujah, Amen.")
-WHISPERX = os.path.join(os.path.expanduser("~"), ".cache", "video-editor", "whisperx-venv", "Scripts", "python.exe")
+WHISPERX = own_python("whisperx-venv")
 
 
 def seconds(text):

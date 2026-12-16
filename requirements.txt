@@ -4,4 +4,4 @@ opencv-python-headless==5.0.0.93
 numpy==2.5.5
 pillow==12.3.0
 # The link reader must stay new: YouTube changes often. Update it with: python -m pip install -U yt-dlp
-yt-dlp>=2026.10.26
+yt-dlp[default]>=2026.10.26

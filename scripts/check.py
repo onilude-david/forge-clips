@@ -13,7 +13,7 @@ import sys
 import cv2
 import numpy as np
 
-from common import MESSAGES, YUNET, H, W, die, load, probe, read_frames, save
+from common import MESSAGES, YUNET, H, W, die, here, load, probe, read_frames, save
 
 
 def main():
@@ -21,7 +21,7 @@ def main():
         die("usage: check.py <message name> <clip name>")
     out = os.path.join(MESSAGES, sys.argv[1], "out")
     rep = load(os.path.join(out, sys.argv[2] + ".report.json"))
-    path, fix, look = rep["file"], [], []
+    path, fix, look = here(rep["file"], out), [], []
     i = probe(path)
     if not rep["draft"] and (i["w"], i["h"]) != (W, H):
         fix.append(f"size is {i['w']}x{i['h']}, not {W}x{H}")

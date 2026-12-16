@@ -1,33 +1,57 @@
 # The studio on the church laptop
 
-Written 16 December 2026. The studio has only run on the laptop it was built on, so set this up with someone who can read
-an error message, a few days before a service.
+Written 16 December 2026, for a Mac or a Windows laptop. So far it has only run on the Windows laptop it was built on, never on a
+real Mac. Set it up with someone who can read an error message, a few days before a service, and cut one short clip to the end.
+
+The studio is a program that lives on the laptop and opens in the browser. It is set up once. After that it is a double-click.
 
 ## The laptop
 
-Windows 11, 16 GB of memory, and 40 GB free. Keep it plugged in while it works. A camera file of a full service is often
-20 to 40 GB: leave it on its own drive, the studio reads it from there.
+| | Mac | Windows |
+|---|---|---|
+| Computer | Apple chip, M1 or newer. Not Intel | Windows 11 |
+| System | macOS 15 or newer | |
+| Memory | 16 GB | 16 GB |
+| Free space | 40 GB, better 100 GB | 40 GB |
 
-## Setting it up, once
+Keep it plugged in and open while it works. A camera file of a full service is often 20 to 40 GB: leave it on its own drive, the
+studio reads it from there.
 
-1. Copy the whole **The Forge** folder into the user's own folder. `design-systems` must come with `projects`.
-2. Install the Forge fonts: select them, right-click, **Install**. The studio needs Champion HTF Welterweight, Tusker Grotesk 5800
-   Super, Montserrat Black and Montserrat SemiBold.
-3. Open PowerShell in `projects\forge-clips` and run this. It may ask to be run again after Python is installed.
+## Copy the folder
+
+Copy the whole **The Forge** folder from the design laptop to a USB drive, then into the user's own folder on the church laptop.
+`design-systems` must come with `projects`. The Forge fonts travel inside `projects/forge-clips/fonts`, so there is nothing to install for them.
+
+Messages already in the studio come along and their finished clips play. Their recordings do not come along. To work on an old message
+again, copy its recording, with the same file name, into that message's folder inside `messages`.
+
+## Setting it up on a Mac, once
+
+1. Open https://brew.sh, copy the line at the top of that page, paste it into **Terminal** and press Return. It asks for the Mac's password.
+2. In Terminal type `bash ` with a space after it, drag the file `setup.sh` from `projects/forge-clips` into the window, type
+   ` --voice --words`, and press Return. It downloads several gigabytes, so use good internet.
+3. Install Claude Code and sign in, for suggested moments and post text. Without it, moments are found by sound only.
+4. Put every **MUST FIX** right. **BETTER** can wait.
+5. Double-click **Start the studio.command**. If the Mac refuses to open it, go to System Settings, **Privacy & Security**, and
+   press **Open Anyway**. When it asks to let Terminal see Downloads or a drive, press **Allow**.
+
+## Setting it up on Windows, once
+
+1. Open PowerShell in `projects\forge-clips` and run this. It may ask to be run again after Python is installed.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup.ps1 -Voice -Words
 ```
 
-4. Install Claude Code and sign in, for suggested moments and post text. Without it, moments are found by sound only.
-5. Put every **MUST FIX** right. **BETTER** can wait.
+2. Install Claude Code and sign in, for suggested moments and post text. Without it, moments are found by sound only.
+3. Put every **MUST FIX** right. **BETTER** can wait.
 
 ## Every Sunday
 
-1. Double-click **Start the studio.cmd** and keep its window open.
+1. Double-click **Start the studio.command** on a Mac, or **Start the studio.cmd** on Windows. Keep its window open.
 2. Add the camera file. Write the sermon title and who is preaching exactly as they should be read: they stand in every clip.
 3. Leave it to read. Come back, choose, cut, and let the lead approve.
-4. Save the approved videos. Send them as **documents** in WhatsApp, or through Google Drive. Sent as a normal video, WhatsApp
+4. Save the approved videos. They go to **Movies** on a Mac and **Videos** on Windows, in the folder "Forge clips". Send them as **documents** in WhatsApp, or through Google Drive. Sent as a normal video, WhatsApp
    squeezes them and the picture goes soft.
 
 ## Filming, for a sharper picture
@@ -45,4 +69,4 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -Voice -Words
 | "This stopped before it finished" | **Carry on** |
 | The laptop went off in the middle | Open the studio again. It carries on by itself |
 | "... is damaged" | Close the studio. Open the newest zip in `backups`, copy that message's files back into `messages`, open it again |
-| Anything else | Run `python scripts\doctor.py` in this folder and read what it says |
+| Anything else | Run the setup again. It leaves what is there alone, and its list at the end says what is wrong |

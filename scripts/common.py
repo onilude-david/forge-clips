@@ -17,20 +17,45 @@ PROJECT = os.path.dirname(HERE)
 MESSAGES = os.environ.get("FORGE_CLIPS_MESSAGES") or os.path.join(PROJECT, "messages")         # another folder for the tests
 BRAND = os.path.normpath(os.path.join(PROJECT, "..", "..", "design-systems", "the-forge"))
 LOGO = os.path.join(BRAND, "assets", "logo", "forge-lockup-white.png")
-FONTS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")
+MAC = sys.platform == "darwin"
+if MAC:                                                          # a program opened by a click does not know where Homebrew and Claude live
+    for _p in ("/usr/local/bin", os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/opt/homebrew/opt/ffmpeg-full/bin"):
+        if _p not in os.environ.get("PATH", "").split(os.pathsep):
+            os.environ["PATH"] = _p + os.pathsep + os.environ.get("PATH", "")
+# Where a font may be: the studio's own "fonts" folder first (for carrying them to another computer), then where the computer keeps them
+FONTS = [os.path.join(PROJECT, "fonts")] + ([os.path.expanduser("~/Library/Fonts"), "/Library/Fonts"] if MAC else [
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts"), os.path.join(os.environ.get("WINDIR", ""), "Fonts")])
+
+
+def face(name):
+    """The font file itself. When it is nowhere, the first place it should be, so the health check can name it."""
+    return next((p for p in (os.path.join(d, name) for d in FONTS) if os.path.exists(p)), os.path.join(FONTS[1], name))
+
+
+def own_python(name):
+    """The Python of a tool that keeps to itself: the voice tool and the word timer."""
+    return os.path.join(os.path.expanduser("~"), ".cache", "video-editor", name, *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
+
+
 # The caption faces, all from the design system: (file, height of a capital in px, space between letters)
 CAPTIONS = {"champion": ("Champion-HTF-Welterweight.otf", 56, 0.05), "montserrat": ("Montserrat-ExtraBold.ttf", 39, 0.01), "tusker": ("TuskerGrotesk-5800Super.ttf", 50, 0.04)}
 CAPTION_STYLE = os.environ.get("FORGE_CLIPS_CAPTIONS", "champion")
-CAPTION_FONT, CAPTION_CAP, CAPTION_AIR = (os.path.join(FONTS, CAPTIONS[CAPTION_STYLE][0]), *CAPTIONS[CAPTION_STYLE][1:])
-COVER_FONT = os.path.join(FONTS, "TuskerGrotesk-5800Super.ttf")
-NAME_FONT = os.path.join(FONTS, "Montserrat-SemiBold.ttf")
-INFO_FONT = os.path.join(FONTS, "Montserrat-Black.ttf")
+CAPTION_FONT, CAPTION_CAP, CAPTION_AIR = (face(CAPTIONS[CAPTION_STYLE][0]), *CAPTIONS[CAPTION_STYLE][1:])
+COVER_FONT = face("TuskerGrotesk-5800Super.ttf")
+NAME_FONT = face("Montserrat-SemiBold.ttf")
+INFO_FONT = face("Montserrat-Black.ttf")
 YUNET = os.path.join(HERE, "models", "face_detection_yunet_2023mar.onnx")
 
 W, H = 1080, 1920
 SR = 48000
 # design-systems/the-forge/colors.css
 CREAM, GOLD, CHAR, ORANGE, SMOKE = (246, 234, 216), (242, 181, 68), (26, 15, 10), (255, 126, 40), (13, 8, 6)
+
+
+def here(path, *folder):
+    """A file written down on another computer, or moved since: the one with the same name in the message's own folder, when there is one."""
+    near = os.path.join(*folder, path.replace("\\", "/").rsplit("/", 1)[-1]) if path else path
+    return near if path and not os.path.exists(path) and os.path.isfile(near) else path
 
 
 def die(msg):

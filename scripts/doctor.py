@@ -14,17 +14,21 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 GB = 1e9
 LOW = 5 * GB                                                     # below this the studio warns; a long message needs about this much to breathe
+MAC = sys.platform == "darwin"
+SETUP, PLUS = ("Run: bash setup.sh", " --") if MAC else ("Run setup.ps1", " with -")                      # setup.sh --voice, setup.ps1 with -Voice
+PIP = "Run: bash setup.sh" if MAC else "Run: python -m pip install -r requirements.txt"
+FFMPEG = "brew install ffmpeg-full" if MAC else "winget install Gyan.FFmpeg"
 MODULES = {"cv2": "opencv-python-headless", "numpy": "numpy", "PIL": "pillow", "faster_whisper": "faster-whisper"}
 
 
 def programs():
     for p in ("ffmpeg", "ffprobe"):
         if not shutil.which(p):
-            return "must", "Video tools", "ffmpeg is not installed.", "Run setup.ps1, or: winget install Gyan.FFmpeg. Then open the studio again."
+            return "must", "Video tools", "ffmpeg is not installed.", f"{SETUP}, or: {FFMPEG}. Then open the studio again."
     have = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, errors="replace").stdout
     gone = [f for f in ("zscale", "tonemap", "loudnorm", "lut3d") if f" {f} " not in have]
     if gone or "libx264" not in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, errors="replace").stdout:
-        return "must", "Video tools", "This ffmpeg is a small build that cannot make the clips" + (f" (no {', '.join(gone)})." if gone else "."), "Install the full build: winget install Gyan.FFmpeg"
+        return "must", "Video tools", "This ffmpeg is a small build that cannot make the clips" + (f" (no {', '.join(gone)})." if gone else "."), f"Install the full build: {FFMPEG}"
     return "ok", "Video tools", "", ""
 
 
@@ -33,21 +37,21 @@ def check():
     from common import BRAND, CAPTION_FONT, COVER_FONT, INFO_FONT, LOGO, MESSAGES, NAME_FONT, YUNET
     out = []
     gone = [pip for mod, pip in MODULES.items() if importlib.util.find_spec(mod) is None]
-    out.append(("must", "Python parts", "Missing: " + ", ".join(gone), "Run: python -m pip install -r requirements.txt") if gone else ("ok", "Python parts", "", ""))
+    out.append(("must", "Python parts", "Missing: " + ", ".join(gone), PIP) if gone else ("ok", "Python parts", "", ""))
     out.append(programs())
     fonts = [os.path.basename(f) for f in dict.fromkeys((CAPTION_FONT, COVER_FONT, INFO_FONT, NAME_FONT)) if not os.path.exists(f)]
-    out.append(("must", "Forge fonts", "Not installed for this user: " + ", ".join(fonts), "Copy them from the Forge design laptop, then right-click each one and choose Install.") if fonts else ("ok", "Forge fonts", "", ""))
+    out.append(("must", "Forge fonts", "Not found: " + ", ".join(fonts), "Copy them from the Forge design laptop into the folder \u201cfonts\u201d, beside \u201cstudio\u201d.") if fonts else ("ok", "Forge fonts", "", ""))
     brand = [p for p in (LOGO, YUNET, os.path.join(BRAND, "playbooks", "sermon-clips.md")) if not os.path.exists(p)]
     out.append(("must", "Forge files", "Missing: " + ", ".join(map(os.path.basename, brand)), "Copy the whole The Forge folder again, with design-systems inside it.") if brand else ("ok", "Forge files", "", ""))
     hub = os.path.join(os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
     ears = [m for m in ("small", "medium") if not os.path.isdir(os.path.join(hub, f"models--Systran--faster-whisper-{m}"))]
     out.append(("less", "The listener", f"Not downloaded yet: {' and '.join(ears)}.", "It downloads by itself the first time, so be on the internet then. It is about 2 GB.") if ears else ("ok", "The listener", "", ""))
     from cut import VOICE
-    out.append(("ok", "Voice tool", "", "") if all(map(os.path.exists, VOICE)) else ("less", "Voice tool", "Not on this laptop, so the instruments stay as loud as they were recorded.", "Run setup.ps1 with -Voice."))
+    out.append(("ok", "Voice tool", "", "") if all(map(os.path.exists, VOICE)) else ("less", "Voice tool", "Not on this laptop, so the instruments stay as loud as they were recorded.", f"{SETUP}{PLUS}{'voice' if MAC else 'Voice'}."))
     from prep import WHISPERX
-    out.append(("ok", "Exact word times", "", "") if os.path.exists(WHISPERX) else ("less", "Exact word times", "Not on this laptop, so captions can come a little early or late.", "Run setup.ps1 with -Words."))
+    out.append(("ok", "Exact word times", "", "") if os.path.exists(WHISPERX) else ("less", "Exact word times", "Not on this laptop, so captions can come a little early or late.", f"{SETUP}{PLUS}{'words' if MAC else 'Words'}."))
     out.append(("ok", "Claude", "", "") if shutil.which("claude") else ("less", "Claude", "Not set up, so moments are found by sound only and there is no post text.", "Install Claude Code and sign in, then open the studio again."))
-    out.append(("ok", "Links", "", "") if importlib.util.find_spec("yt_dlp") else ("less", "Links", "YouTube and Drive links will not open. Camera files still work.", "Run: python -m pip install -U yt-dlp"))
+    out.append(("ok", "Links", "", "") if importlib.util.find_spec("yt_dlp") else ("less", "Links", "YouTube and Drive links will not open. Camera files still work.", PIP if MAC else "Run: python -m pip install -U yt-dlp"))
     place = MESSAGES if os.path.isdir(MESSAGES) else os.path.dirname(MESSAGES)
     free = shutil.disk_usage(place).free
     out.append(("ok", "Space", f"{free / GB:.0f} GB free.", "") if free > LOW else ("less", "Space", f"Only {free / GB:.1f} GB free.", "Make space below, or move other files off this laptop."))
@@ -64,7 +68,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     bad = [m for m in MODULES if importlib.util.find_spec(m) is None]
     if bad:                                                      # nothing else can be looked at without these
-        print("MUST FIX  Python parts. Missing: " + ", ".join(MODULES[m] for m in bad) + "\n          Run: python -m pip install -r requirements.txt")
+        print("MUST FIX  Python parts. Missing: " + ", ".join(MODULES[m] for m in bad) + "\n          " + PIP)
         sys.exit(1)
     found = check()
     for how, what, wrong, do in found:

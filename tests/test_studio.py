@@ -180,17 +180,71 @@ class Studio(unittest.TestCase):
         self.assertEqual([(j["clip"], j["draft"]) for j in desk.queue], [(self.key, True)])
 
     def test_work_stops_when_the_studio_is_killed(self):
-        code = ("import sys,subprocess,time;sys.path[:0]=[%r,%r];import keep;t=keep.leash();p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+        code = ("import sys,subprocess,time;sys.path[:0]=[%r,%r];import keep;t=keep.leash();c,how=keep.below([sys.executable,'-c','import time;time.sleep(60)']);p=subprocess.Popen(c,**how);"
                 "t(p);print(p.pid,flush=True);time.sleep(60)") % (os.path.join(PROJECT, "studio"), os.path.join(PROJECT, "scripts"))
         s = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
         child = s.stdout.readline().strip()
         self.assertIn(child, self.running(child))
         s.kill(), s.wait(), s.stdout.close()
-        time.sleep(1)
-        self.assertNotIn(child, self.running(child))
+        self.gone(child)
+
+    def test_stopping_a_job_stops_what_it_started(self):
+        code = "import subprocess,sys,time;p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);print(p.pid,flush=True);time.sleep(60)"
+        cmd, how = keep.below([sys.executable, "-c", code])
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, **how)
+        child = p.stdout.readline().strip()
+        self.assertIn(child, self.running(child))
+        keep.stop(p)
+        p.wait(5), p.stdout.close()
+        self.gone(child)
+        keep.stop(p)                                             # a second press does no harm
+
+    def gone(self, pid, wait=5):
+        end = time.time() + wait
+        while pid in self.running(pid) and time.time() < end:
+            time.sleep(0.2)
+        self.assertNotIn(pid, self.running(pid))
 
     def running(self, pid):
-        return subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        if os.name == "nt":
+            return subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        said = subprocess.run(["ps", "-o", "pid=,stat=", "-p", pid], capture_output=True, text=True).stdout
+        return "" if " Z" in said else said                      # stopped, and only waiting to be counted
+
+    # ---------- on a Mac ----------
+    def test_a_message_from_another_computer_still_plays(self):
+        self.cut_it()
+        self.assertTrue(desk.message(self.n)["clips"][0]["final"])
+        rep = desk.at(self.n, "out", self.key + ".report.json")
+        common.save(rep, {**common.load(rep), "file": "C:\\Users\\gone\\The Forge\\out\\" + self.key + ".mp4"})
+        desk.seen.clear()
+        self.assertIn(f"/out/{self.key}.mp4?", desk.message(self.n)["clips"][0]["video"])
+        desk.note(self.n, source="C:\\Users\\gone\\Downloads\\IMG_1.MOV")
+        self.assertIn("gone", desk.note(self.n)["source"])
+        Path(desk.at(self.n, "IMG_1.MOV")).write_bytes(b"0")     # the recording, brought along in the message's own folder
+        self.assertEqual(desk.note(self.n)["source"], desk.at(self.n, "IMG_1.MOV"))
+
+    def test_a_mac_is_told_the_right_things(self):
+        code = ("import sys;sys.platform='darwin';sys.path[:0]=[%r,%r];import common,doctor,desk,choose;"
+                "print(common.FONTS[1:],common.os.environ['PATH'].split(common.os.pathsep)[0],doctor.SETUP+doctor.PLUS,desk.saved_to(),choose.mac('T','mp4 mov')[-1],sep='\\n')") % (os.path.join(PROJECT, "studio"), os.path.join(PROJECT, "scripts"))
+        env = {k: v for k, v in os.environ.items() if k != "FORGE_CLIPS_SAVED"}
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        fonts, first, setup, saved, ask = r.stdout.splitlines()
+        self.assertIn("Library/Fonts", fonts)
+        self.assertEqual(first, "/opt/homebrew/opt/ffmpeg-full/bin")           # the full ffmpeg before any smaller one
+        self.assertEqual(setup, "Run: bash setup.sh --")
+        self.assertIn("Movies", saved)
+        self.assertEqual(ask, 'POSIX path of (choose file with prompt "T" of type {"mp4", "mov"})')
+
+    def test_a_mac_stays_awake_only_while_it_works(self):
+        cup = mock.Mock(**{"poll.return_value": None})
+        with mock.patch.object(keep, "os", mock.Mock(**{"name": "posix", "getpid.return_value": 7})), mock.patch.object(keep.sys, "platform", "darwin"), \
+                mock.patch.object(keep.subprocess, "Popen", return_value=cup) as start:
+            keep.awake(True), keep.awake(True)
+            start.assert_called_once_with(["caffeinate", "-dis", "-w", "7"])
+            keep.awake(False), keep.awake(False)
+            cup.terminate.assert_called_once()
 
     # ---------- choosing moments ----------
     def test_claude_missing_or_slow_falls_back_to_sound(self):

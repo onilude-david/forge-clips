@@ -27,7 +27,7 @@ import numpy as np  # noqa: E402
 import cut as engine  # noqa: E402
 import doctor  # noqa: E402
 import keep as guard  # noqa: E402
-from common import MESSAGES, YUNET, Damaged, Faces, light, load, probe, run, save  # noqa: E402
+from common import MAC, MESSAGES, YUNET, Damaged, Faces, here, light, load, probe, run, save  # noqa: E402
 from prep import sentences  # noqa: E402
 from suggest import new_clip, slug, two_lines  # noqa: E402
 
@@ -80,7 +80,7 @@ def note(name, **change):
         d = {**read(at(name, "message.json"), {}), **change}
         if change:
             write(at(name, "message.json"), d)
-        return d
+        return {**d, "source": here(d["source"], at(name))} if d.get("source") else d
 
 
 def settings(**change):
@@ -227,12 +227,13 @@ def unsure(c, words):
 def brief(name, key, c, words):
     st, j, fresh = state(name, key, c)
     rep = glance(at(name, "out", key + ".report.json")) if c.get("cut") else None
-    video = rep and os.path.exists(rep["file"]) and fresh
+    film = here(rep["file"], at(name, "out")) if rep else ""
+    video = rep and os.path.exists(film) and fresh
     stamp = int((c.get("cut") or {}).get("at", 0))
     cover = fresh and os.path.exists(at(name, "out", key + "-cover.jpg"))
     return {"id": key, "message": name, "title": c.get("title") or key, "state": st, "job": progress(j) if j else None, "error": failed.get((name, key)),
             "pic": f"/media/{name}/out/{key}-cover.jpg?{stamp}" if cover else f"/media/{name}/thumb/{key}.jpg?{(c.get('cover') or {}).get('at', c['ranges'][0][0])}",
-            "video": f"/media/{name}/out/{os.path.basename(rep['file'])}?{stamp}" if video else None, "final": bool(video and not rep["draft"]),
+            "video": f"/media/{name}/out/{os.path.basename(film)}?{stamp}" if video else None, "final": bool(video and not rep["draft"]),
             "day": c.get("day"), "hour": c.get("hour"), "score": c.get("score"), "head": " ".join((c.get("cover") or {}).get("title", [])) or c.get("title", key),
             "at": words[c["ranges"][0][0]]["s"], "fix": [f for f in rep.get("fix", []) if not f.startswith("listen to these")] if video else [],
             "look": rep.get("look", []) if video else [], "unsure": unsure(c, words)}
@@ -315,7 +316,7 @@ def home():
                         "clips": [brief(n, k, c, words) for k, c in clips.items() if not c.get("off")] if words else []})
         s = settings()
         return {"messages": sorted(out, key=lambda m: -(m["added"] or 0)), "words": s["words"], "flyer": "/kept/" + s["flyer"] if s["flyer"] else None,
-                "ai": bool(shutil.which("claude")), "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "low": guard.free(MESSAGES) < doctor.LOW}
+                "ai": bool(shutil.which("claude")), "films": "Movies" if MAC else "Videos", "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "low": guard.free(MESSAGES) < doctor.LOW}
 
 
 seen = {}
@@ -598,9 +599,9 @@ def worker():
             cmd = command(j)
             with lock:
                 if not j["stop"]:
+                    cmd, how = guard.below(cmd)
                     j["proc"] = subprocess.Popen(cmd, cwd=PROJECT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                                 encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"),
-                                                 creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))     # the page stays quick
+                                                 encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"), **how)
             if j["proc"]:
                 if tie:
                     tie(j["proc"])
@@ -637,14 +638,6 @@ def worker():
             keep()
 
 
-def kill(p):
-    if p and p.poll() is None:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
-        else:
-            p.terminate()
-
-
 def stop(name, clip=None):
     with lock:
         j = job_of(name, clip)
@@ -657,11 +650,11 @@ def stop(name, clip=None):
             if clip is None:
                 failed[(name, None)] = "Stopped."
             return
-    kill(j["proc"])
+    guard.stop(j["proc"])
 
 
 tie = guard.leash()                                                # closing the window stops the work too
-atexit.register(lambda: [kill(j["proc"]) for j in queue])
+atexit.register(lambda: [guard.stop(j["proc"]) for j in queue])
 
 
 # ---------- the preview: the recording itself, small, framed as the cut will frame it ----------
@@ -767,11 +760,11 @@ def rewrite(name, key):
 
 
 def saved_to():
-    return os.environ.get("FORGE_CLIPS_SAVED") or os.path.join(os.path.expanduser("~"), "Videos", "Forge clips")
+    return os.environ.get("FORGE_CLIPS_SAVED") or os.path.join(os.path.expanduser("~"), "Movies" if MAC else "Videos", "Forge clips")
 
 
 def save_out(name, key):
-    """The finished video, its cover and its post text, side by side in the Videos folder."""
+    """The finished video, its cover and its post text, side by side in the Videos folder (Movies on a Mac)."""
     c, (st, _, _) = ready(name, key)
     src = at(name, "out", key + ".mp4")
     if st not in ("approved", "scheduled", "posted") or c["cut"]["draft"] or not os.path.exists(src):
