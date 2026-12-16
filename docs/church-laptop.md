@@ -19,8 +19,17 @@ studio reads it from there.
 
 ## Copy the folder
 
-Copy the whole **The Forge** folder from the design laptop to a USB drive, then into the user's own folder on the church laptop.
-`design-systems` must come with `projects`. The Forge fonts travel inside `projects/forge-clips/fonts`, so there is nothing to install for them.
+The studio needs two folders from the design laptop, about 5 GB, in this shape. Put them on a USB drive, then in the user's own
+folder on the church laptop:
+
+```
+The Forge/
+├── design-systems/
+└── projects/
+    └── forge-clips/
+```
+
+The Forge fonts travel inside `forge-clips/fonts`, so there is nothing to install for them.
 
 Messages already in the studio come along and their finished clips play. Their recordings do not come along. To work on an old message
 again, copy its recording, with the same file name, into that message's folder inside `messages`.
