@@ -226,8 +226,9 @@ def full_size(faces, info):
 
 
 # ---------- the colour ----------
-def grade_table(pieces, faces):
-    """Levels, contrast and colour set from this footage, as one lookup table: true blacks, clean highlights, skin left alone."""
+def grade_table(pieces, faces, soft=0.0):
+    """Levels, contrast and colour set from this footage, as one lookup table: true blacks, clean highlights, skin left alone.
+    A soft recording is graded lightly: contrast on a face the phone has smoothed makes it look painted."""
     grabs, skins = [], []
     for p in pieces[:: max(1, len(pieces) // 8)]:
         f = faces[p["mp4"]]
@@ -263,6 +264,10 @@ def grade_table(pieces, faces):
     yellow = ease(g_ - b_, 0.0, 0.06) * ease(turn, 0.60, 0.90)                                                            # warm lamps on white: eyes, teeth, the lettering
     x = y + (x - y) * (1.01 - 0.12 * red - 0.22 * skin_ - 0.45 * yellow)
     x = np.clip(x * (1 - 0.10 * red), 0, 1)
+    if soft:
+        x = x * (1 - 0.52 * soft) + rgb * 0.52 * soft            # nearer to what the camera saw
+        y = (x @ np.array([.2126, .7152, .0722], np.float32))[:, None]
+        x = np.clip(y + (x - y) * (1 - 0.12 * soft), 0, 1)
     table = np.round(x[:, ::-1] * 255).astype(np.uint8)          # looked up by blue, green, red; gives blue, green, red
     return table, {"black": round(float(lo), 3), "white": round(float(hi), 3), "gamma": round(gamma, 2),
                "skin_g_to_r": round(float(skin[1] / max(1, skin[0])), 2) if skin is not None else None}
@@ -354,7 +359,8 @@ GRAIN = []
 
 
 def texture(img, soft, n):
-    """Bring up the detail that is there and lay a little film grain over it, so a phone's smoothing does not look like plastic."""
+    """A crisp recording gets a touch of detail. A soft one gets none: its edges were drawn by the phone, and sharpening them makes him look
+    cut out and painted. They are eased a little instead, and fine film grain goes over all of it."""
     if not GRAIN:
         rng = np.random.default_rng(1)
         for _ in range(7):
@@ -365,7 +371,7 @@ def texture(img, soft, n):
     fine = np.clip(luma - cv2.GaussianBlur(luma, (0, 0), 1.6), -14, 14)
     dx, dy = n * 37 % 64, n * 23 % 64
     weight = cv2.LUT(y[..., 0], (np.float32(0.30) + 2.4 * (v := np.arange(256, dtype=np.float32) / 255) * (1 - v)).astype(np.float32))     # least on white and black
-    out = luma + fine * (0.25 + 0.65 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft)
+    out = luma + fine * (0.25 - 0.65 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft)
     y[..., 0] = np.clip(out + 0.5, 0, 255).astype(np.uint8)
     return cv2.cvtColor(y, cv2.COLOR_YCrCb2BGR)
 
@@ -795,7 +801,7 @@ def cut(folder, name, clip, message, words, draft):
     crop, enlarge = aim(shots, pieces, big, clip, fps, closest(soft))
     crop /= next(iter(big.values())).k
     live.say(stage="Setting the colour from this footage")
-    table, colour = grade_table(pieces, faces)
+    table, colour = grade_table(pieces, faces, soft)
     pieces[-1]["secs"] = pieces[-1]["f1"] / fps
     bends = even_light(pieces, faces, table)
     colour["evened"] = [round(float(bends.min()), 2), round(float(bends.max()), 2)]
