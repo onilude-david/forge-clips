@@ -78,9 +78,10 @@ def needs(kind, seconds=0, height=1080, draft=False):
 
 # ---------- the laptop ----------
 def awake(on):
-    """Keep Windows from sleeping in the middle of a long message. The screen may still go dark. Call it from the thread that works."""
+    """Keep Windows from sleeping in the middle of a long message. The screen stays on too:
+    on a newer laptop the whole machine sleeps as soon as the screen does. Closing the lid still puts it to sleep. Call it from the thread that works."""
     if os.name == "nt":
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000003 if on else 0))
 
 
 def leash():

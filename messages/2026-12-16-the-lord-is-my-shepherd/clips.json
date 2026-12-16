@@ -1,0 +1,127 @@
+{
+ "your-money-is-gods-money-too": {
+  "ranges": [
+   [
+    37,
+    58
+   ],
+   [
+    89,
+    135
+   ],
+   [
+    140,
+    253
+   ],
+   [
+    278,
+    356
+   ]
+  ],
+  "emphasis": [
+   47,
+   58,
+   94,
+   118,
+   124,
+   130,
+   168,
+   189,
+   211,
+   218,
+   219,
+   238,
+   284,
+   288,
+   326,
+   332,
+   354
+  ],
+  "keep_pauses": [],
+  "captions": true,
+  "card": true,
+  "headline": "",
+  "title": "Your money is God's money too",
+  "state": "new",
+  "score": null,
+  "points": null,
+  "why": "A question many people ask, a true story about giving, and a laugh before the point lands.",
+  "care": "It names David and Michael and the amounts given. Check they are happy for it to go out.",
+  "post": {
+   "Instagram": "",
+   "TikTok": "",
+   "YouTube": ""
+  },
+  "cover": {
+   "title": [
+    "YOUR MONEY IS",
+    "GOD'S MONEY TOO"
+   ],
+   "at": 238
+  },
+  "by": "hand",
+  "parts": [
+   [
+    37,
+    58
+   ],
+   [
+    89,
+    135
+   ],
+   [
+    140,
+    253
+   ],
+   [
+    278,
+    356
+   ]
+  ],
+  "checked": [
+   65,
+   81,
+   88,
+   100,
+   122,
+   262,
+   268,
+   271,
+   332
+  ],
+  "drop": [],
+  "gold": [
+   47,
+   58,
+   94,
+   118,
+   124,
+   130,
+   168,
+   189,
+   211,
+   218,
+   219,
+   238,
+   284,
+   288,
+   326,
+   332,
+   354
+  ],
+  "shots": [],
+  "scripture": [],
+  "crowd": [],
+  "end_card": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\studio\\kept\\end-card-connect.jpg",
+  "cut": {
+   "hash": "1c54535615c4",
+   "line": [
+    "The Lord Is My Shepherd",
+    "Revivalist Oluwanifemi Dahunsi"
+   ],
+   "draft": false,
+   "at": 1797422155.1475515
+  },
+  "back": ""
+ }
+}

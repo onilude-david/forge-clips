@@ -1,0 +1,27 @@
+{
+ "end_card": null,
+ "title": "The Lord Is My Shepherd",
+ "source": "C:\\Users\\onilu\\Downloads\\IMG_1014.MOV",
+ "link": null,
+ "setup": "hand",
+ "how": "hand",
+ "look": "",
+ "start": null,
+ "stop": null,
+ "speaker": "Revivalist Oluwanifemi Dahunsi",
+ "added": 1797394208.5722926,
+ "options": {
+  "pauses": true,
+  "captions": true,
+  "headline": true,
+  "card": true
+ },
+ "from": 0.0,
+ "to": 139.05,
+ "length": 139.05,
+ "fps": 30,
+ "size": [
+  2160,
+  3840
+ ]
+}

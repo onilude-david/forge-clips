@@ -254,11 +254,14 @@ def grade_table(pieces, faces):
     y = (x @ np.array([.2126, .7152, .0722], np.float32))[:, None]
     top, low = x.max(1, keepdims=True), x.min(1, keepdims=True)
     sat = (top - low) / (top + 1e-4)
-    red = ((x[:, :1] >= top - 1e-6) & (x[:, 1:2] < 0.45 * x[:, :1])) * np.clip((sat - 0.62) / 0.2, 0, 1)
-    r_, g_, b_ = x[:, :1], x[:, 1:2], x[:, 2:]                    # skin: red over green over blue, not a pure orange
-    turn = (g_ - b_) / (r_ - b_ + 1e-4)
-    skin_ = ((r_ > g_) & (g_ > b_)) * np.clip(1 - np.abs(turn - 0.45) / 0.35, 0, 1) * np.clip((sat - 0.2) / 0.2, 0, 1)
-    x = y + (x - y) * (1.01 - 0.22 * red - 0.28 * skin_ * (1 - red))                        # a little richer, except the red banner
+    r_, g_, b_ = x[:, :1], x[:, 1:2], x[:, 2:]
+    ease = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))                              # noqa: E731  no hard edge anywhere: one shows as patches on the banner
+    warm = ease(r_ - np.maximum(g_, b_), 0.0, 0.08)
+    turn = (g_ - b_) / (np.maximum(r_, g_) - b_ + 1e-3)
+    red = warm * ease(sat, 0.55, 0.85) * (1 - ease(turn, 0.05, 0.40))
+    skin_ = warm * ease(sat, 0.2, 0.4) * ease(turn, 0.10, 0.40) * (1 - ease(turn, 0.60, 0.85))                             # red over green over blue, not a pure orange
+    yellow = ease(g_ - b_, 0.0, 0.06) * ease(turn, 0.60, 0.90)                                                            # warm lamps on white: eyes, teeth, the lettering
+    x = y + (x - y) * (1.01 - 0.12 * red - 0.22 * skin_ - 0.45 * yellow)
     x = np.clip(x * (1 - 0.10 * red), 0, 1)
     table = np.round(x[:, ::-1] * 255).astype(np.uint8)          # looked up by blue, green, red; gives blue, green, red
     return table, {"black": round(float(lo), 3), "white": round(float(hi), 3), "gamma": round(gamma, 2),

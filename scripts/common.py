@@ -159,18 +159,31 @@ def out_fps(info):
     return next((f for f in (24, 25) if abs(info["fps"] - f) < 0.2), 30)
 
 
+def settle_light(x, transfer):
+    """Phone HDR (0 to 1) to standard colour. ffmpeg's own route cuts off what a normal screen cannot show, which turned the church's orange-red
+    banner into flat crimson. Here the light is rolled off evenly and a colour that is too strong is eased back along its own shade."""
+    if transfer == "smpte2084":
+        v = np.maximum(x, 0) ** (1 / 78.84375)
+        light = (np.maximum(v - 0.8359375, 0) / (18.8515625 - 18.6875 * v)) ** (1 / 0.1593017578125) * 10000 / 203
+    else:
+        scene = np.where(x <= 0.5, x * x / 3, (np.exp((x - 0.55991073) / 0.17883277) + 0.28466892) / 12)
+        light = scene * np.maximum(scene @ np.array([.2627, .678, .0593]), 1e-6)[:, None] ** 0.2 * 1000 / 203
+    light = light @ np.array([[1.6605, -.5876, -.0728], [-.1246, 1.1329, -.0083], [-.0182, -.1006, 1.1187]]).T       # 1 is paper white
+    top = np.maximum(light.max(1, keepdims=True), 1e-5)
+    light = light * np.where(top <= 0.45, 1, (0.45 + 0.55 * (1 - np.exp(-(top - 0.45) / 0.55))) / top)
+    grey = np.maximum(light @ np.array([.2126, .7152, .0722]), 1e-5)[:, None]
+    far = np.maximum(((grey - light) / grey).max(1, keepdims=True), 1e-6)                                            # past 1 it is off the screen
+    light = np.clip(grey + (light - grey) * np.where(far <= 0.6, 1, (0.6 + 0.4 * (1 - np.exp(-(far - 0.6) / 0.4))) / far), 0, 1)
+    return np.where(light < 0.018, 4.5 * light, 1.099 * light ** 0.45 - 0.099)
+
+
 def to_standard(transfer):
-    """The filter that brings phone HDR to standard colour. Worked out once for every colour, then looked up: twice as fast as doing it live."""
-    path, n = os.path.join(tempfile.gettempdir(), f"forge-clips-{transfer}-2.cube"), 49
+    """The filter that brings phone HDR to standard colour. Worked out once for every colour, then looked up."""
+    path, n = os.path.join(tempfile.gettempdir(), f"forge-clips-{transfer}-3.cube"), 65
     if not os.path.exists(path):
-        g = np.round(np.linspace(0, 65535, n)).astype("<u2")
+        g = np.linspace(0, 1, n)
         b, gr, r = np.meshgrid(g, g, g, indexing="ij")           # red changes fastest, as a .cube file wants
-        flat = np.stack([r, gr, b], -1).reshape(n, n * n, 3)
-        out = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{n * n}x{n}", "-i", "-", "-vf",
-                              f"format=gbrp16le,setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=gbr:range=pc,"
-                              "zscale=t=linear:npl=203,format=gbrpf32le,tonemap=mobius:desat=0,zscale=p=bt709:t=bt709:m=gbr:r=pc,format=gbrp16le,format=rgb48le",
-                              "-f", "rawvideo", "-"], input=flat.tobytes(), stdout=subprocess.PIPE, check=True).stdout
-        table = np.frombuffer(out, "<u2").reshape(-1, 3) / 65535
+        table = settle_light(np.stack([r, gr, b], -1).reshape(-1, 3), transfer)
         with open(f"{path}.{os.getpid()}", "w", encoding="ascii") as f:
             f.write(f"LUT_3D_SIZE {n}\n" + "\n".join("%.6f %.6f %.6f" % tuple(v) for v in table) + "\n")
         os.replace(f"{path}.{os.getpid()}", path)
@@ -183,7 +196,7 @@ def mezz(source, a, b, folder):
     """A steady working copy of source seconds a..b: fixed frame rate, standard colour, no bigger than the cut needs. Cached."""
     info, fps = probe(source), None
     fps = out_fps(info)
-    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|4".encode()).hexdigest()[:10]
+    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|5".encode()).hexdigest()[:10]
     os.makedirs(folder, exist_ok=True)
     mp4, wav = os.path.join(folder, key + ".mp4"), os.path.join(folder, key + ".wav")
     if not (os.path.exists(mp4) and os.path.exists(wav)):

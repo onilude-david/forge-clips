@@ -4,6 +4,7 @@ Nothing about a clip's progress is stored as a word like "approved". It is worke
 was approved, so a clip that changes after approval goes back to the lead by itself.
 """
 import atexit
+import glob
 import hashlib
 import json
 import os
@@ -617,6 +618,11 @@ def worker():
             queue.remove(j)
             where = (j["message"], j["clip"])
             if j["stop"]:
+                for half in glob.glob(at(j["message"], "work", "**", "*.part.mp4"), recursive=True):       # up to a gigabyte each
+                    try:
+                        os.remove(half)
+                    except OSError:
+                        pass
                 if j["clip"] is None:
                     failed[where] = "Stopped."
             elif not worked:
