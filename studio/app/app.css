@@ -235,6 +235,7 @@ mark { background: var(--gold); color: inherit; border-radius: 3px; }
   .one { grid-template-columns: 1fr; gap: 20px; }
   .week { overflow-x: auto; grid-template-columns: repeat(7, minmax(132px, 1fr)); }
 }
+@media (max-width: 1020px) { .cols { grid-template-columns: minmax(0, 1fr); } }       /* side by side, the titles and their labels collide */
 @media (max-width: 760px) {
   #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .rail { grid-row: 2; flex-direction: row; padding: 5px 6px; }

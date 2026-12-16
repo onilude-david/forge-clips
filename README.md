@@ -95,3 +95,10 @@ Welterweight, Tusker Grotesk 5800 Super, Montserrat Black and SemiBold, from `fo
 - It follows one person. A conversation between two people needs shots chosen by hand (`"shots"` in `clips.json`).
 - Reaction shots need real footage of the congregation (`"crowd"` in `clips.json`).
 - A recording that already has cuts or graphics in it, such as a livestream, will follow whoever is on screen.
+- A stream is clipped after it ends, from its YouTube link. While it is still live the studio says so and waits for the finished video.
+- A link is fetched whole, even when only part of it is wanted, so a stream of several hours needs a lot of space and data.
+
+## Is everything working?
+
+`python tests/api_check.py <a short recording>` calls every request the page can make, on a studio of its own, through to a finished clip.
+It needs the internet. Without the internet a camera file can still be read, cut and saved; only links, Claude's suggestions and post text need it.

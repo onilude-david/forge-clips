@@ -264,6 +264,15 @@ class Studio(unittest.TestCase):
         self.assertEqual(head, "God is faithful")
         self.assertEqual((more["scripture"], more["maybe"]), ([], "John 3:16"))
 
+    def test_a_stream_still_live_is_refused_and_a_finished_one_opens(self):
+        def says(status):
+            return mock.Mock(stdout=json.dumps({"title": "Sunday", "duration": None if status == "is_live" else 5400, "height": 1080, "live_status": status}))
+        link = "https://www.youtube.com/watch?v=x"
+        with mock.patch.object(desk.subprocess, "run", return_value=says("is_live")), self.assertRaisesRegex(desk.No, "not finished"):
+            desk.look_up(link)
+        with mock.patch.object(desk.subprocess, "run", return_value=says("was_live")):
+            self.assertEqual(desk.look_up(link)["seconds"], 5400)
+
     def test_bad_changes_are_refused(self):
         for bad in ({"drop": [999]}, {"gold": ["1"]}, {"drop": list(range(len(self.words)))}):
             with self.assertRaises(desk.No):

@@ -366,6 +366,8 @@ def look_up(link):
         d = json.loads(r.stdout)
     except (ValueError, TypeError, subprocess.TimeoutExpired):
         raise No("That link did not open. Check that anyone with the link can see it and that the internet is on, or choose the file instead.") from None
+    if d.get("live_status") in ("is_live", "is_upcoming", "post_live"):     # it has no end yet, so fetching it would never finish
+        raise No("That stream is not finished yet. When it ends and YouTube has saved it as a video, paste the same link again.")
     return {"link": u.geturl(), "name": d.get("title") or "", "seconds": d.get("duration") or 0, "height": d.get("height") or 0}
 
 
