@@ -1,0 +1,849 @@
+"""Step 2: cut the chosen moments into finished vertical clips.
+
+    python scripts/cut.py <message name> [clip name] [--draft]
+
+Reads messages/<name>/clips.json. Word numbers come from moments.md.
+
+{
+  "fast-all-year": {
+    "ranges": [[412, 538]],              words to keep; more than one range joins them in order
+    "emphasis": [415, 430],              words set in gold (a tight shot lands on them where it can)
+    "corrections": {"420": "Koinonia"},  fix what was mis-heard; "" hides a word from the captions
+    "checked": [433],                    unclear words someone has listened to and confirmed
+    "scripture": [[460, "JEREMIAH 1:5"]],   the plate under the caption, from that word, for 3 seconds
+    "keep_pauses": [431],                leave the silence after this word whole
+    "shots": [[412, "tight"], [450, "wide"]],   optional: choose the sizes by hand from those words on
+    "crowd": [{"file": "crowd.mp4", "in": 4.0, "at": 470, "seconds": 1.8}],   reaction shots over his voice
+    "cover": {"at": 415, "title": ["I FAST", "ALL YEAR"]},   the cover picture; the last line is gold
+    "headline": "The fast I chose",      takes the message title's place for the first 3 seconds
+    "captions": true,                    false leaves the captions off
+    "end_card": "flyer.jpg",             this clip's own flyer; null for none. Left out: the message's
+    "max_enlarge": 2.2                   how far the picture may be enlarged before it goes soft
+  }
+}
+
+The studio keeps its own notes in the same entry (title, why, state, post and so on); this script ignores them.
+
+message.json: "label", or else "title", is the line low on the screen, "end_card" a flyer shown at the end for about four seconds (or null).
+
+Writes messages/<name>/out/: <clip>.mp4, <clip>-cover.jpg, <clip>.srt and <clip>.report.json, then runs check.py.
+--draft makes a fast half-size copy for judging the cut.
+"""
+import argparse
+import copy
+import glob
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from common import (CAPTION_FONT, CHAR, CREAM, GOLD, H, INFO_FONT, LOGO, ORANGE, PROJECT, SMOKE, SR, W, Faces, Live, die, light,
+                    load, mezz, out_fps, probe, read_frames, run, save)
+
+FACE = {"tight": 0.150, "medium": 0.105}                         # his face as a share of the frame height
+FACE_Y = {"tight": 0.270, "medium": 0.250, "wide": 0.250}        # where its centre sits
+LOGO_END = 0.112                                                 # where the logo stops, as a share of the height
+ORDER = ["tight", "medium", "tight", "wide", "medium", "tight", "medium", "wide"]
+HOLDS = [3.2, 4.6, 3.6, 5.4, 4.0]                                # how long a shot aims to last
+SHORTEST, LONGEST, BLINK = 1.6, 7.0, 0.8
+MAX_GAP, PAD_IN, PAD_OUT = 0.70, 0.12, 0.22                      # a pause over MAX_GAP is shortened to PAD_OUT + PAD_IN
+CAPTION_Y, CAPTION_CAP = 0.58, 70                                # centre of the caption; height of its capitals in px
+TAIL, CARD, HEADLINE = 0.45, 3.4, 3.0                            # seconds
+RUN, CLOSE = 1.4, 1.3                                            # after his last word: the picture carries on, then the Forge logo
+POOL = ThreadPoolExecutor(4)
+
+
+# ---------- the cut ----------
+def timeline(words, clip, length, fps):
+    """Kept words -> pieces of the recording, with every word's time in the finished clip. Touches no video."""
+    keep = set(clip.get("keep_pauses", []))
+    pieces, spoken, t = [], [], 0.0
+    ranges = clip["ranges"]
+    for r, (first, last) in enumerate(ranges):
+        if not 0 <= first <= last < len(words):
+            die(f"range {first}-{last} is outside the transcript (0-{len(words) - 1})")
+        group, groups = [first], []
+        for i in range(first, last):
+            if words[i + 1]["s"] - words[i]["e"] > MAX_GAP and i not in keep:
+                groups.append(group)
+                group = []
+            group.append(i + 1)
+        groups.append(group)
+        for g, ids in enumerate(groups):
+            before = words[ids[0] - 1]["e"] if ids[0] else 0.0
+            after = words[ids[-1] + 1]["s"] if ids[-1] + 1 < len(words) else length
+            final = r == len(ranges) - 1 and g == len(groups) - 1
+            a = max(words[ids[0]]["s"] - PAD_IN, before + 0.01, 0)
+            b = min(words[ids[-1]]["e"] + (TAIL if final else PAD_OUT), max(after - 0.02, words[ids[-1]]["e"] + 0.02), length)
+            a0, b0 = round(t * fps), round((t + b - a) * fps)
+            if b0 <= a0:
+                continue
+            t0 = a0 / fps
+            pieces.append({"at": a, "until": b, "f0": a0, "f1": b0})
+            for i in ids:
+                spoken.append({"i": i, "w": words[i]["w"], "p": words[i]["p"], "s": t0 + words[i]["s"] - a, "e": t0 + words[i]["e"] - a})
+            t = b0 / fps
+    return pieces, spoken
+
+
+def copies(pieces, source, length, folder, make=mezz):
+    """Give every piece its working copy. Pieces close together share one, and small edits reuse it."""
+    blocks = []
+    for p in sorted(pieces, key=lambda p: p["at"]):
+        if blocks and p["at"] - blocks[-1][1] < 30:
+            blocks[-1][1] = max(blocks[-1][1], p["until"] + p.get("more", 0))
+            blocks[-1][2].append(p)
+        else:
+            blocks.append([p["at"], p["until"] + p.get("more", 0), [p]])
+    for a, b, inside in blocks:
+        a, b = max(0, (a - 1) // 5 * 5), min(length, -(-(b + 1.5) // 5) * 5)
+        mp4, wav, _ = make(source, a, b, folder)
+        for p in inside:
+            p.update(mp4=mp4, wav=wav, src=p["at"] - a)
+
+
+def plan_shots(pieces, spoken, clip, fps):
+    """Where the camera changes size: on the end of a phrase, and on every shortened pause."""
+    end = pieces[-1]["f1"] / fps
+    forced = []
+    for c in (p["f0"] / fps for p in pieces[1:]):                # a removed word must not leave a shot too short to see
+        if c - (forced[-1] if forced else 0.0) >= BLINK and end - c >= BLINK:
+            forced.append(c)
+    soft = []
+    for a, b in zip(spoken, spoken[1:]):
+        if re.search(r"[.?!,;:]$", a["w"]) or b["s"] - a["e"] > 0.22:
+            soft.append(max(a["e"], b["s"] - 0.06))
+    anywhere = [b["s"] - 0.04 for b in spoken[1:]]
+    cuts, t, n = [0.0], 0.0, 0
+    while True:
+        want = t + HOLDS[n % len(HOLDS)]
+        hard = next((c for c in forced if c > t + 0.02), None)
+        if hard is not None and hard <= t + LONGEST and (hard <= want + 0.8 or hard - t < SHORTEST + 1.2):
+            nxt = hard
+        else:
+            limit = min(t + LONGEST, (hard - SHORTEST) if hard else 1e9, end - SHORTEST)
+            pool = [c for c in soft if t + SHORTEST <= c <= limit] or [c for c in anywhere if t + SHORTEST <= c <= limit]
+            nxt = min(pool, key=lambda c: abs(c - want)) if pool else hard
+        if nxt is None or nxt >= end - 0.3:
+            break
+        cuts.append(nxt)
+        t, n = nxt, n + 1
+    gold = [w["s"] for w in spoken if w["i"] in set(clip.get("emphasis", []))]
+    manual = sorted((next((w["s"] - 0.04 for w in spoken if w["i"] >= i), None), size) for i, size in clip.get("shots", []))
+    shots, k = [], 0
+    if manual:
+        manual = [(0.0 if t < 0.5 else t, z) for t, z in manual if t is not None]
+        mine = {0.0, *(t for t, _ in manual)}
+        cuts = sorted(mine | {c for c in forced if all(abs(c - t) >= BLINK for t in mine)})
+    for a, b in zip(cuts, cuts[1:] + [end]):
+        if manual:
+            size = next((s for t, s in reversed(manual) if t is not None and t <= a + 0.05), manual[0][1])
+        else:
+            size = ORDER[k % len(ORDER)]
+            if shots and any(a <= g < b for g in gold) and shots[-1]["size"] != "tight":
+                size = "tight"
+            while shots and size == shots[-1]["size"]:
+                k += 1
+                size = ORDER[k % len(ORDER)]
+            k += 1
+        shots.append({"f0": round(a * fps), "f1": round(b * fps), "size": size})
+    return [s for s in shots if s["f1"] > s["f0"]]
+
+
+# ---------- the camera ----------
+def ease_follow(x, width, fps):
+    """The camera stays still while he is near the middle, then drifts after him."""
+    cam, out, slack = x[0], [], 0.07 * width
+    for v in x:
+        if abs(v - cam) > slack:
+            cam = v - np.sign(v - cam) * slack
+        out.append(cam)
+    n = int(fps * 1.4) | 1
+    k = np.hanning(n + 2)[1:-1]
+    return np.convolve(np.pad(out, n // 2, mode="edge"), k / k.sum(), mode="valid")
+
+
+def aim(shots, pieces, faces, clip, fps):
+    """A crop (centre x, top y, height, in the working copy's pixels) for every frame."""
+    total = pieces[-1]["f1"]
+    crop = np.zeros((total, 3))
+    when, owner = np.zeros(total), np.zeros(total, int)
+    for n, p in enumerate(pieces):
+        when[p["f0"]:p["f1"]] = p["src"] + np.arange(p["f1"] - p["f0"]) / fps
+        owner[p["f0"]:p["f1"]] = n
+    enlarge = 0.0
+    for n, s in enumerate(shots):
+        r = slice(s["f0"], s["f1"])
+        f = faces[pieces[owner[s["f0"]]]["mp4"]]
+        full = min(f.h, f.w * H / W)
+        small = min(full, H / clip.get("max_enlarge", 2.2))
+        if f.track is None:
+            cx, cy, fh = np.full(s["f1"] - s["f0"], f.w / 2), np.full(s["f1"] - s["f0"], f.h * 0.3), np.full(s["f1"] - s["f0"], f.h * 0.1)
+        else:
+            cx, cy, fh = f.at(when[r])
+        face = float(np.median(fh))
+        share = face / full                                      # already close in the recording: step in from there
+        medium = max(FACE["medium"], share * 1.28)
+        want = {"wide": full, "medium": face / medium, "tight": face / min(0.26, max(FACE["tight"], medium * 1.28))}[s["size"]]
+        ch = float(np.clip(want, small, full))
+        if n and abs(ch / crop[s["f0"] - 1, 2] - 1) < 0.10:      # a cut must look like a cut
+            prev = crop[s["f0"] - 1, 2]
+            closer = s["size"] == "tight" or (s["size"] == "medium" and shots[n - 1]["size"] == "wide")
+            ch = prev * 0.84 if closer and prev * 0.84 >= small else min(full, prev * 1.18)
+            if abs(ch / prev - 1) < 0.10:
+                ch = max(small, prev * 0.84)
+        s["enlarge"] = round(H / ch, 2)
+        s["face"] = round(face / ch, 3)
+        enlarge = max(enlarge, H / ch)
+        push = np.linspace(1.0, 0.965, len(cx)) if n % 2 == 0 else np.linspace(0.975, 1.0, len(cx))
+        h = np.clip(ch * push, small * 0.965, full)
+        cw = h * W / H
+        x = np.clip(ease_follow(cx, ch * W / H, fps), cw / 2, f.w - cw / 2)
+        sits = max(FACE_Y[s["size"]], LOGO_END + 0.92 * face / ch)   # the hair stays clear of the logo
+        y = np.clip(np.median(cy) - sits * h, 0, f.h - h)
+        crop[r] = np.stack([x, y, h], 1)
+    return crop, enlarge
+
+
+def full_size(faces, info):
+    """The same face tracks, measured as they would be in the full working copy, so a light copy is framed like the final."""
+    big = {}
+    for p, f in faces.items():
+        short = min(info["w"], info["h"])
+        k = min(short, 2160 if info["w"] > info["h"] else 1620) / min(f.w, f.h)
+        big[p] = b = copy.copy(f)
+        b.w, b.h, b.k, b.track = f.w * k, f.h * k, k, None if f.track is None else f.track * k
+    return big
+
+
+# ---------- the colour ----------
+def grade_table(pieces, faces):
+    """Levels, contrast and colour set from this footage, as one lookup table: true blacks, clean highlights, skin left alone."""
+    grabs, skins = [], []
+    for p in pieces[:: max(1, len(pieces) // 8)]:
+        f = faces[p["mp4"]]
+        for fr in read_frames(p["mp4"], p["src"] + 0.2, 1, f.w, f.h, 30):
+            grabs.append(cv2.resize(fr, (160, max(2, int(160 * f.h / f.w))), interpolation=cv2.INTER_AREA).reshape(-1, 3))
+            if f.track is not None:
+                cx, cy, h = (float(v) for v in f.at(p["src"] + 0.2))
+                box = fr[int(max(0, cy - h * .2)):int(cy + h * .25), int(max(0, cx - h * .2)):int(cx + h * .2)]
+                if box.size:
+                    skins.append(np.median(box.reshape(-1, 3), 0))
+    px = np.concatenate(grabs).astype(np.float32)[:, ::-1] / 255
+    luma = px @ np.array([.2126, .7152, .0722], np.float32)
+    lo, hi = np.percentile(luma, [1.5, 99.5])
+    lo, hi = min(lo, 0.16), max(hi, 0.72)
+    skin = np.median(skins, 0)[::-1] if skins else None
+    lit = float(skin @ np.array([.2126, .7152, .0722]) / 255) if skin is not None else float(np.median(luma))
+    lit = float(np.clip((lit - lo) / (hi - lo), 0.05, 0.9))      # the light is set on his face, not on the room
+    gamma = float(np.clip(np.log(np.clip(lit, 0.36, 0.46)) / np.log(lit), 0.70, 1.03))      # lift a dark face; never darken one
+    g = (np.arange(128, dtype=np.float32) * 2 + 0.5) / 255
+    b, gr, r = np.meshgrid(g, g, g, indexing="ij")
+    rgb = np.stack([r, gr, b], -1).reshape(-1, 3)
+    x = np.clip((rgb - lo) / (hi - lo), 0, 1) ** gamma
+    x = x * 0.70 + (x * x * (3 - 2 * x)) * 0.30                  # a soft S for depth
+    y = (x @ np.array([.2126, .7152, .0722], np.float32))[:, None]
+    top, low = x.max(1, keepdims=True), x.min(1, keepdims=True)
+    sat = (top - low) / (top + 1e-4)
+    red = ((x[:, :1] >= top - 1e-6) & (x[:, 1:2] < 0.45 * x[:, :1])) * np.clip((sat - 0.62) / 0.2, 0, 1)
+    r_, g_, b_ = x[:, :1], x[:, 1:2], x[:, 2:]                    # skin: red over green over blue, not a pure orange
+    turn = (g_ - b_) / (r_ - b_ + 1e-4)
+    skin_ = ((r_ > g_) & (g_ > b_)) * np.clip(1 - np.abs(turn - 0.45) / 0.35, 0, 1) * np.clip((sat - 0.2) / 0.2, 0, 1)
+    x = y + (x - y) * (1.04 - 0.22 * red - 0.20 * skin_ * (1 - red))                        # a little richer, except the red banner
+    x = np.clip(x * (1 - 0.10 * red), 0, 1)
+    table = np.round(x[:, ::-1] * 255).astype(np.uint8)          # looked up by blue, green, red; gives blue, green, red
+    return table, {"black": round(float(lo), 3), "white": round(float(hi), 3), "gamma": round(gamma, 2),
+               "skin_g_to_r": round(float(skin[1] / max(1, skin[0])), 2) if skin is not None else None}
+
+
+def grade(img, table):
+    out, rows = np.empty_like(img), range(0, len(img), 160)
+
+    def band(y):
+        half = (img[y:y + 160] >> 1).astype(np.uint32)
+        out[y:y + 160] = table.take((half[..., 0] << 14) | (half[..., 1] << 7) | half[..., 2], axis=0)
+    list(POOL.map(band, rows))
+    return out
+
+
+BRIGHT, DIM = 152, 143                                           # where his face may sit after the grade, 0 to 255
+
+
+def even_light(pieces, faces, table):
+    """A phone camera brightens itself against a dark curtain and his skin goes pale. One bend per frame keeps it the same."""
+    bend = np.ones(pieces[-1]["f1"], np.float32)
+    for p in pieces:
+        m, count = faces[p["mp4"]], p["f1"] - p["f0"]
+        if m.track is None:
+            continue
+        got, long = [], count / (pieces[-1]["f1"] / pieces[-1]["secs"])
+        n = max(1, int(long * 3))
+        for k, fr in enumerate(read_frames(p["mp4"], p["src"], n, m.w, m.h, 3, "fps=3")):
+            cx, cy, h = (float(v) for v in m.at(p["src"] + k / 3))
+            box = fr[int(max(0, cy - h * .2)):int(cy + h * .25), int(max(0, cx - h * .2)):int(cx + h * .2)]
+            if box.size:
+                b, g, red = np.median(grade(np.ascontiguousarray(box), table).reshape(-1, 3), 0)
+                got.append((k / 3, .0722 * b + .7152 * g + .2126 * red))
+        if not got:
+            continue
+        at, lit = np.array(got, np.float32).T
+        lit = np.array([np.median(lit[max(0, i - 2):i + 3]) for i in range(len(lit))])      # a hand across his face is not a change of light
+        want = np.clip(lit, DIM, BRIGHT)
+        g = np.clip(np.log(want / 255) / np.log(np.clip(lit, 20, 245) / 255), 0.8, 2.0)
+        bend[p["f0"]:p["f1"]] = np.interp(np.linspace(0, long, count), at, g)
+    return bend
+
+
+def relight(img, bend):
+    if abs(bend - 1) < 0.02:
+        return img
+    v = np.maximum(np.arange(256, dtype=np.float32), 1) / 255
+    scale = cv2.LUT(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), np.round(np.minimum(v ** (bend - 1), 1.6) * 128).astype(np.uint8))
+    plain = cv2.multiply(img, cv2.merge([scale, scale, scale]), scale=1 / 128)              # brightness only
+    rich = cv2.LUT(img, np.round(255 * v ** bend).astype(np.uint8))                         # each colour on its own: deeper, as skin is in less light
+    return cv2.addWeighted(plain, 0.5, rich, 0.5, 0)
+
+
+# ---------- words and marks on the picture ----------
+def font(path, px):
+    if not os.path.exists(path):
+        die(f"the font {os.path.basename(path)} is not installed")
+    return ImageFont.truetype(path, px)
+
+
+def cap_font(path, cap):
+    """The size at which a capital is `cap` px tall."""
+    x = font(path, 400)
+    box = x.getbbox("H")
+    return font(path, round(400 * cap / (box[3] - box[1])))
+
+
+def lettering(parts, fnt, space=None, shadow=10):
+    """One line of text, [(text, colour)], with a dark edge and a soft shadow, trimmed to its box."""
+    box = fnt.getbbox("H")
+    air = 0.035 * (box[3] - box[1])                              # a little space between the heavy letters
+    space = fnt.getlength(" ") + air if space is None else space
+
+    def places(word):
+        x, out = 0.0, []
+        for a, b in zip(word, word[1:] + " "):
+            out.append((a, x))
+            x += fnt.getlength(a + b) - fnt.getlength(b) + air
+        return out, x - air
+    width = sum(places(t)[1] for t, _ in parts) + space * (len(parts) - 1)
+    pad = 44
+    size = (int(width) + pad * 2, box[3] - box[1] + pad * 2)
+    top = pad - box[1]
+    dark, text = Image.new("L", size, 0), Image.new("RGBA", size, (0, 0, 0, 0))
+    d, t, x = ImageDraw.Draw(dark), ImageDraw.Draw(text), float(pad)
+    for word, colour in parts:
+        letters, wide = places(word)
+        for c, dx in letters:
+            d.text((x + dx, top + 4), c, font=fnt, fill=255, stroke_width=4, stroke_fill=255)
+            t.text((x + dx, top), c, font=fnt, fill=SMOKE + (255,), stroke_width=3, stroke_fill=SMOKE + (255,))
+        for c, dx in letters:
+            t.text((x + dx, top), c, font=fnt, fill=colour + (255,))
+        x += wide + space
+    img = Image.new("RGBA", size, SMOKE + (0,))
+    img.putalpha(dark.filter(ImageFilter.GaussianBlur(shadow)).point(lambda v: int(v * 0.8)))
+    return Image.alpha_composite(img, text)
+
+
+def group_captions(spoken, clip):
+    """One to three words at a time, broken where he breathes."""
+    fixes, gold = {int(k): v for k, v in clip.get("corrections", {}).items()}, set(clip.get("emphasis", []))
+    groups, cur = [], []
+    for n, w in enumerate(spoken):
+        text = re.sub(r"^[^\w'\"]+|[^\w'!?%]+$", "", fixes.get(w["i"], w["w"])).upper()
+        if not text:
+            continue
+        item = {**w, "text": text, "gold": w["i"] in gold}
+        if cur and (len(cur) == 3 or len(" ".join(c["text"] for c in cur)) + len(text) > 13 or w["s"] - cur[-1]["e"] > 0.35
+                    or re.search(r"[.?!,;:]$", cur[-1]["w"]) or (item["gold"] and any(c["gold"] for c in cur))):
+            groups.append(cur)
+            cur = []
+        cur.append(item)
+    if cur:
+        groups.append(cur)
+    for a, b in zip(groups, groups[1:]):                         # no small word left alone on the screen
+        near = b[0]["s"] - a[-1]["e"] < 0.6
+        if not a or not near or re.search(r"[.?!,;:]$", a[-1]["w"]):
+            continue
+        short = len(" ".join(c["text"] for c in a + b)) <= 16 and len(a + b) <= 3
+        if min(len(a), len(b)) == 1 and short and sum(c["gold"] for c in a + b) < 2:
+            b[:0], a[:] = a[:], []
+        elif len(b) == 1 and len(b[0]["text"]) < 6 and len(a) == 3 and not (a[-1]["gold"] and b[0]["gold"]):
+            b.insert(0, a.pop())
+    groups = [g for g in groups if g]
+    for n in range(len(groups) - 1):                             # "I" ... "can't die by": a breath after the first word must not leave it alone
+        a, b = groups[n], groups[n + 1]
+        if len(a) == 1 and len(a[0]["text"]) <= 2 and b[0]["s"] - a[0]["e"] < 0.9 and not re.search(r"[.?!]$", a[0]["w"]):
+            b[:0], a[:] = a[:], []
+            nxt = groups[n + 2] if n + 2 < len(groups) else None
+            if len(b) > 3 and nxt and len(nxt) < 3 and nxt[0]["s"] - b[-1]["e"] < 0.35:
+                nxt.insert(0, b.pop())
+    groups = [g for g in groups if g]
+    out = []
+    for n, g in enumerate(groups):
+        nxt = groups[n + 1][0]["s"] if n + 1 < len(groups) else 1e9
+        out.append({"s": g[0]["s"] - 0.04, "e": min(nxt - 0.04, g[-1]["e"] + 0.45), "words": g})
+    return out
+
+
+def draw_captions(groups):
+    for g in groups:
+        cap = CAPTION_CAP
+        parts = [(w["text"], GOLD if w["gold"] else CREAM) for w in g["words"]]
+        while True:
+            img = lettering(parts, cap_font(CAPTION_FONT, cap))
+            if img.width - 88 <= 760 or cap < 40:
+                break
+            cap = int(cap * 0.92)
+        g["img"] = np.array(img)
+    return groups
+
+
+def plate(text):
+    """The scripture plate."""
+    fnt = cap_font(INFO_FONT, 25)
+    w = int(fnt.getlength(text)) + 52
+    img = Image.new("RGBA", (w, 62), CHAR + (235,))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 7, 62), fill=ORANGE + (255,))
+    box = fnt.getbbox("H")
+    d.text((30, 31 - (box[1] + box[3]) / 2), text, font=fnt, fill=CREAM + (255,))
+    return np.array(img)
+
+
+def standing_layer(title):
+    """What stays on screen: soft dark at top and bottom, the logo, the message title."""
+    y = np.arange(H, dtype=np.float32)
+    dark = np.clip(1 - y / 420, 0, 1) ** 1.6 * 0.42 + np.clip((y - 1180) / 740, 0, 1) ** 1.3 * 0.62
+    a = np.repeat((np.clip(dark, 0, 1) * 255).astype(np.uint8)[:, None], W, 1)
+    img = Image.fromarray(np.dstack([np.full((H, W), c, np.uint8) for c in SMOKE] + [a]), "RGBA")
+    logo = Image.open(LOGO).convert("RGBA")
+    logo = logo.resize((190, round(190 * logo.height / logo.width)), Image.LANCZOS)
+    under = Image.new("L", (W, H), 0)                            # a soft shadow: the white mark must hold on a white wall
+    under.paste(logo.getchannel("A"), ((W - logo.width) // 2, 99))
+    soft = np.array(under.filter(ImageFilter.GaussianBlur(14))).astype(np.float32) * 1.5 + np.array(under.filter(ImageFilter.GaussianBlur(4))) * 0.5
+    shade = Image.new("RGBA", (W, H), SMOKE + (0,))
+    shade.putalpha(Image.fromarray(np.clip(soft, 0, 190).astype(np.uint8)))
+    img = Image.alpha_composite(img, shade)
+    img.alpha_composite(logo, ((W - logo.width) // 2, 96))
+    if title:
+        cap = 27
+        while True:
+            fnt = cap_font(INFO_FONT, cap)
+            line = lettering([(title.upper(), CREAM)], fnt, shadow=8)
+            if line.width - 88 <= 720:
+                break
+            cap -= 1
+        img.alpha_composite(line, ((W - line.width) // 2, 1528 - line.height // 2))
+        ImageDraw.Draw(img).rectangle((W // 2 - 36, 1484, W // 2 + 35, 1489), fill=ORANGE + (255,))
+    return np.array(img)
+
+
+def put(frame, img, cx, cy, scale=1.0):
+    """Lay an RGBA image on a BGR frame, centred on cx, cy."""
+    if scale != 1.0:
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
+    h, w = img.shape[:2]
+    x, y = int(round(cx - w / 2)), int(round(cy - h / 2))
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
+    if x1 <= x0 or y1 <= y0:
+        return
+    part = img[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32)
+    a = part[..., 3:] / 255
+    spot = frame[y0:y1, x0:x1]
+    spot[:] = (spot * (1 - a) + part[..., 2::-1] * a + 0.5).astype(np.uint8)
+
+
+def cover_picture(frame, lines, path):
+    img = Image.fromarray(frame[..., ::-1]).convert("RGBA")
+    y = np.arange(H, dtype=np.float32)
+    a = np.clip((y - 640) / 1180, 0, 1)
+    a = (a * a * (3 - 2 * a) * 242).astype(np.uint8)
+    img.alpha_composite(Image.fromarray(np.dstack([np.full((H, W), c, np.uint8) for c in SMOKE] + [np.repeat(a[:, None], W, 1)]), "RGBA"))
+    cap = 210
+    while max(cap_font(CAPTION_FONT, cap).getlength(t.upper()) for t in lines) > 860:
+        cap -= 6
+    fnt, step = cap_font(CAPTION_FONT, cap), int(cap * 1.14)
+    top = 1420 - step * (len(lines) - 1)                         # inside the part of the cover the profile grid shows
+    for n, t in enumerate(lines):
+        line = lettering([(t.upper(), GOLD if n == len(lines) - 1 and len(lines) > 1 else CREAM)], fnt, shadow=18)
+        img.alpha_composite(line, (max(0, (W - line.width) // 2), top + n * step - line.height // 2))
+    logo = Image.open(LOGO).convert("RGBA")
+    logo = logo.resize((230, round(230 * logo.height / logo.width)), Image.LANCZOS)
+    img.alpha_composite(logo, ((W - logo.width) // 2, 1566))
+    img.convert("RGB").save(path, quality=94)
+
+
+def closing_still():
+    """The last picture: the Forge logo on smoke, with a little of the fire behind it."""
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    glow = np.exp(-(((x - W / 2) / 520) ** 2 + ((y - H * 0.47) / 560) ** 2))[..., None] * 0.13
+    plain = np.array(SMOKE, np.float32) * (1 - glow) + np.array(ORANGE, np.float32) * glow
+    plain += np.random.default_rng(3).uniform(-0.7, 0.7, (H, W, 1)).astype(np.float32)      # no bands in the glow
+    img = Image.fromarray(np.clip(plain, 0, 255).round().astype(np.uint8)).convert("RGBA")
+    bare = np.array(img.convert("RGB"))[..., ::-1].copy()
+    logo = Image.open(LOGO).convert("RGBA")
+    logo = logo.resize((430, round(430 * logo.height / logo.width)), Image.LANCZOS)
+    img.alpha_composite(logo, ((W - logo.width) // 2, round(H * 0.47) - logo.height // 2))
+    return bare, np.array(img.convert("RGB"))[..., ::-1].copy()
+
+
+def card_frames(path, count):
+    card = Image.open(path).convert("RGB")
+    back = card.resize((W, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(60)).point(lambda v: int(v * 0.5))
+    k = min(W / card.width, H / card.height)
+    card = card.resize((round(card.width * k), round(card.height * k)), Image.LANCZOS)
+    back.paste(card, ((W - card.width) // 2, (H - card.height) // 2))
+    still = np.array(back)[..., ::-1].copy()
+    for _ in range(count):                                       # held still and whole, exactly as the church supplied it
+        yield still
+
+
+# ---------- the sound ----------
+def loudness(path, chain="anull"):
+    r = subprocess.run(["ffmpeg", "-nostats", "-i", path, "-af", chain + ",ebur128=peak=true", "-f", "null", "-"], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace").stderr
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r)[-1]), float(re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", r)[-1])
+
+
+VOICE = (os.path.join(os.path.expanduser("~"), ".cache", "video-editor", "clearvoice-venv", "Scripts", "python.exe"),
+         os.path.join(os.path.expanduser("~"), ".cache", "forge-voice", "htdemucs.th"))
+
+
+def apart(raw, work, name):
+    """His voice and everything else, as two tracks (voice.py). None when the voice tool is not on this computer."""
+    if not all(map(os.path.exists, VOICE)):
+        return None
+    with open(raw, "rb") as f:
+        mark = hashlib.sha1(f.read()).hexdigest()[:10]
+    path = os.path.join(work, f"{name}.only-{mark}.wav")         # the same words again: no need to wait twice
+    if not os.path.exists(path):
+        for old in glob.glob(os.path.join(work, glob.escape(name) + ".only-*.wav")):
+            os.remove(old)
+        half = path + ".part"
+        done = subprocess.run([VOICE[0], os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py"), raw, half],
+                              env=dict(os.environ, PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if done.returncode:
+            print("  (his voice could not be taken apart from the instruments; using the sound as it is)\n" + done.stderr[-400:], file=sys.stderr)
+            return None
+        os.replace(half, path)
+    tracks = []
+    for p in (raw, path):
+        with wave.open(p) as f:
+            tracks.append(np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768)
+    return tracks[1], tracks[0] - tracks[1]
+
+
+def ring(y):
+    """The end of his last word, as a large room would carry it."""
+    n = int(1.5 * SR)
+    room = np.random.default_rng(7).standard_normal(n).astype(np.float32) * np.exp(-np.arange(n, dtype=np.float32) / (0.34 * SR))
+    size = len(y) + n
+    soft = np.fft.rfftfreq(size, 1 / SR)
+    soft = np.clip(soft / 250, 0, 1) / (1 + (soft / 2600) ** 2)
+    wet = np.fft.irfft(np.fft.rfft(y, size) * np.fft.rfft(room, size) * soft, size).astype(np.float32)
+    return wet * (np.sqrt((y ** 2).mean()) + 1e-9) / (np.sqrt((wet[:len(y)] ** 2).mean()) + 1e-9) * 0.17
+
+
+def wash(y, n):
+    """The instruments' last chord, held like a soft pad for n samples. Any trace of speech in it is smeared away."""
+    size, hop = len(y) + n, SR // 20
+    k = np.arange(n, dtype=np.float32) / SR
+    room = np.random.default_rng(11).standard_normal(n).astype(np.float32) * np.exp(-k / 2.2) * np.clip(k / 0.25, 0, 1)
+    f = np.fft.rfftfreq(size, 1 / SR)
+    soft = np.clip(f / 140, 0, 1) ** 2 / (1 + (f / 1500) ** 2)
+    out = np.fft.irfft(np.fft.rfft(y, size) * np.fft.rfft(room, size) * soft, size).astype(np.float32)[-n:]
+    pw = np.sqrt(np.convolve(out ** 2, np.ones(hop * 6) / (hop * 6), "same") + 1e-12)
+    return out / pw * np.sqrt((y ** 2).mean())                  # one steady level: the fade is drawn afterwards
+
+
+def build_sound(pieces, spoken, fps, said, card, work, name):
+    """His voice in front, the room far below: joined without clicks, instruments taken down, set to -14 LUFS."""
+    total = pieces[-1]["f1"]
+    mix = np.zeros(int((total / fps + card) * SR) + SR // 10, np.float32)
+    for n, p in enumerate(pieces):
+        with wave.open(p["wav"]) as f:
+            y = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768
+        final = n == len(pieces) - 1
+        a, count = int(p["src"] * SR), int(((p["f1"] - p["f0"]) / fps + (card if final else 0)) * SR)
+        y = y[a:a + count].copy()
+        ramp = min(len(y) // 2, int(0.012 * SR))
+        last = min(len(y), int(0.35 * SR)) if final else ramp
+        y[:ramp] *= np.linspace(0, 1, ramp)
+        y[-last:] *= np.linspace(1, 0, last) ** 1.5
+        at = int(p["f0"] / fps * SR)
+        mix[at:at + len(y)] += y
+    hop = SR // 20
+    db = 20 * np.log10(np.sqrt((mix[:int(said * SR) // hop * hop].reshape(-1, hop) ** 2).mean(1)) + 1e-6)
+    talking = np.zeros(len(db), bool)
+    for w in spoken:
+        talking[int(w["s"] * 20):int(w["e"] * 20) + 1] = True
+    quiet = db[~talking] if (~talking).sum() >= 8 else np.sort(db)[:max(4, len(db) // 10)]
+    snr = float(np.median(db[talking]) - np.median(quiet))
+    raw, lev = os.path.join(work, name + ".raw.wav"), os.path.join(work, name + ".voice.wav")
+
+    def keep(y):
+        with wave.open(raw, "wb") as f:
+            f.setnchannels(1), f.setsampwidth(2), f.setframerate(SR)
+            f.writeframes((np.clip(y, -1, 1) * 32767).astype(np.int16).tobytes())
+    keep(mix)
+    both = apart(raw, work, name) if snr < 22 else None          # a clean feed from the sound desk does not need it
+    under = None
+    if both:
+        voice, rest = both
+        power = [10 * np.log10((t[:len(talking) * hop].reshape(-1, hop) ** 2).mean(1) + 1e-9) for t in both]
+        heard = power[0] > np.percentile(power[0], 60) - 12      # where the voice really is: word times can be a little late
+        over = float(np.median((power[0] - power[1])[heard]))             # how far his voice stands over the instruments as recorded
+        under = float(np.clip(over - 21, -15, 0))                # bring them to 21 dB below him: felt, never in the way
+    else:
+        voice, rest = mix.copy(), np.zeros_like(mix)
+    # The ending: he finishes, the room rings, and the instruments settle into one held chord that fades away.
+    t = np.arange(len(mix), dtype=np.float32) / SR - said
+    loud = lambda y: float(10 * np.log10((y ** 2).mean() + 1e-9)) if len(y) else -90.0             # noqa: E731
+    goes_on = both and loud(voice[int((said + 0.15) * SR):]) > loud(voice[:int(said * SR)]) - 14       # he is already in his next sentence
+    voice *= np.clip(-t / 0.14, 0, 1)
+    tail = ring(voice[max(0, int((said - 1.1) * SR)):int(said * SR)])
+    at = max(0, int((said - 1.1) * SR))
+    tail *= np.clip((np.arange(len(tail)) / SR - 0.35) / 0.4, 0, 1)  # only under the last word and after it
+    tail = tail[:len(mix) - at]
+    voice[at:at + len(tail)] += tail
+    length = len(mix) / SR - 0.1 - said
+    lift = -4 if goes_on else 0               # a trace of his voice can hide in the instruments: keep them lower then
+    level = (under or 0) + np.clip(t / 0.9, 0, 1) * lift
+    if both:                                                     # the players go on to other notes: a held chord closes the clip instead
+        length = min(length, 1.5)
+    bed = rest * 10 ** (level / 20) * np.clip((length - t) / (length - 0.5), 0, 1) ** 2
+    if both:                                                     # the end card must not sit in silence: hold the last chord under it
+        a, full = int(said * SR), len(mix) / SR - 0.1 - said
+        held = wash(rest[max(0, a - int(2.5 * SR)):a], len(mix) - a) * 10 ** (min(0, under + 7) / 20)
+        u = t[a:]
+        bed[a:] += held * np.clip(u / 1.0, 0, 1) * np.clip((full - u) / (full - 1.2), 0, 1) ** 1.6
+    keep(voice + bed)
+    chain = ["highpass=f=85:p=2"]
+    if snr < 22 and not both:                                    # light only: the people's answers must survive
+        chain += [f"afftdn=nr={6 if snr >= 14 else 10}:nf={max(-70, min(-25, float(np.median(quiet)))):.0f}:tn=1",
+                  "atrim=start_sample=1200", "asetpts=N/SR/TB", "apad=pad_len=1200"]
+    now, _ = loudness(raw, ",".join(chain))
+    chain += [f"volume={-22 - now:.2f}dB", "acompressor=threshold=-25dB:ratio=2.6:attack=8:release=160:knee=5:detection=rms",
+              "equalizer=f=240:t=q:w=1:g=-1.5", "equalizer=f=3400:t=q:w=0.9:g=1.8", "deesser=i=0.35:m=0.5:f=0.5:s=o"]
+    gain = 0.0
+    for _ in range(4):
+        tail = f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.84:attack=5:release=70:level=false:latency=true,aresample={SR}"
+        got, peak = loudness(raw, ",".join(chain + [tail]))
+        if abs(got + 14) <= 0.3:
+            break
+        gain += -14 - got
+    run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-af", ",".join(chain + [tail]), "-ar", str(SR), "-ac", "2", lev])
+    return lev, {"voice_over_room_db": round(snr, 1), "lufs": got, "peak": peak, "denoised": snr < 22 and not both,
+                 **({"voice_over_instruments_db": round(over, 1), "instruments_turned_by_db": round(under, 1), "goes_straight_on": bool(goes_on)} if both else {})}
+
+
+# ---------- the clip ----------
+def srt(groups, path):
+    def stamp(t):
+        ms = int(max(0, t) * 1000)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    lines, cur = [], []
+    for g in groups:
+        cur.append(g)
+        if len(cur) == 3 or re.search(r"[.?!]$", g["words"][-1]["w"]):
+            lines.append(cur)
+            cur = []
+    if cur:
+        lines.append(cur)
+    with open(path, "w", encoding="utf-8") as f:
+        for n, c in enumerate(lines, 1):
+            f.write(f"{n}\n{stamp(c[0]['s'])} --> {stamp(c[-1]['e'])}\n{' '.join(w['text'] for g in c for w in g['words'])}\n\n")
+
+
+def cut(folder, name, clip, message, words, draft):
+    work, out = os.path.join(folder, "work"), os.path.join(folder, "out")
+    os.makedirs(work, exist_ok=True), os.makedirs(out, exist_ok=True)
+    source = message["source"]
+    if not os.path.exists(source):
+        die(f"the recording has moved: {source}")
+    print(f"{name}: copying and tracking", flush=True)
+    live = Live(work, job="cut", clip=name, draft=draft, stage="Copying his part of the recording")
+    info = probe(source)
+    fps = out_fps(info)
+    pieces, spoken = timeline(words, clip, info["dur"], fps)
+    end = pieces[-1]
+    said = end["f1"] / fps                                       # he has finished; what follows is the ending
+    run_on = max(0.0, min(RUN, info["dur"] - end["until"] - 0.15))
+    end["until"], end["f1"] = end["until"] + run_on, end["f1"] + int(run_on * fps)
+    flyer = clip.get("end_card", message.get("end_card"))        # a clip may have its own, or None for no flyer
+    has_card, card_path = bool(flyer), flyer if flyer and os.path.isabs(flyer) else os.path.join(folder, flyer or "")
+    if has_card and not os.path.exists(card_path):
+        die(f"no end card at {card_path}")
+    end["more"] = CARD if has_card else CLOSE                    # the music under the ending comes from here
+    copies(pieces, source, info["dur"], os.path.join(work, "preview" if draft else "copies"), light if draft else mezz)
+    live.say(stage="Finding his face")
+    faces = {p: Faces(p) for p in {p["mp4"] for p in pieces}}
+    shots = plan_shots(pieces, spoken, clip, fps)
+    big = full_size(faces, info)
+    crop, enlarge = aim(shots, pieces, big, clip, fps)
+    crop /= next(iter(big.values())).k
+    live.say(stage="Setting the colour from this footage")
+    table, colour = grade_table(pieces, faces)
+    pieces[-1]["secs"] = pieces[-1]["f1"] / fps
+    bends = even_light(pieces, faces, table)
+    colour["evened"] = [round(float(bends.min()), 2), round(float(bends.max()), 2)]
+    groups = draw_captions(group_captions(spoken, clip))
+    groups[-1]["e"] = said + 0.5                                 # the last words rest on the screen
+    show = clip.get("captions", True)
+    start_of = {w["i"]: w["s"] for w in spoken}
+
+    def when(i, what):
+        if i not in start_of:
+            die(f"{what}: word {i} is not in this clip")
+        return start_of[i]
+    plates = [(when(i, "scripture"), when(i, "scripture") + 3.0, plate(t.upper())) for i, t in clip.get("scripture", [])]
+    for i in clip.get("emphasis", []):
+        when(i, "emphasis")
+    crowd = {}
+    for c in clip.get("crowd", []):
+        path = c["file"] if os.path.isabs(c["file"]) else os.path.join(folder, c["file"])
+        mp4, _, cfps = mezz(path, c["in"], c["in"] + c["seconds"] + 0.2, os.path.join(work, "copies"))
+        i, f0 = probe(mp4), round(when(c["at"], "crowd") * fps)
+        h = min(i["h"], i["w"] * H / W)
+        for n, fr in enumerate(read_frames(mp4, 0, round(c["seconds"] * fps), i["w"], i["h"], fps, f"fps={fps}")):
+            x, y = (i["w"] - h * W / H) / 2, (i["h"] - h) / 2
+            part = fr[int(y):int(y + h), int(x):int(x + h * W / H)]
+            crowd[f0 + n] = cv2.resize(part, (W, H), interpolation=cv2.INTER_CUBIC)
+    print(f"{name}: sound", flush=True)
+    live.say(stage="Bringing his voice in front of the instruments")
+    total = pieces[-1]["f1"]
+    extra = round((RUN - run_on + (CARD if has_card else CLOSE)) * fps)
+    sound, heard = build_sound(pieces, spoken, fps, said, extra / fps, work, name)
+    speaks = heard.get("goes_straight_on")                       # his mouth is already on the next sentence: leave sooner
+    going = round((said + (0.04 if speaks else 0.35)) * fps)                           # from here the picture gives way to the ending
+    closes = card_frames(card_path, total + extra - going) if has_card else None
+    bare, still = (None, None) if has_card else closing_still()
+
+    def closing(img, f):
+        if f < going:
+            return img
+        ease = lambda v: float(np.clip(v, 0, 1) ** 2 * (3 - 2 * np.clip(v, 0, 1)))               # noqa: E731
+        t = (f - going) / fps
+        a = ease(t / ((0.5 if speaks else 0.8) if has_card else 1.0))
+        if has_card:
+            return cv2.addWeighted(img, 1 - a, np.ascontiguousarray(next(closes)), a, 0)
+        b = ease((t - 0.72) / 0.7)                                # the small logo is gone before the large one comes
+        return cv2.addWeighted(img, 1 - a, cv2.addWeighted(bare, 1 - b, still, b, 0) if b < 1 else still, a, 0)
+
+    def ready(text):
+        stay = standing_layer(text)
+        alpha = stay[..., 3:].astype(np.float32) / 255
+        return np.repeat(np.round((1 - alpha) * 255), 3, 2).astype(np.uint8), np.round(stay[..., 2::-1] * alpha).astype(np.uint8)
+    later = ready(message.get("label") or message.get("title", ""))
+    first = ready(clip["headline"]) if clip.get("headline") else later
+    cover = clip.get("cover")
+    cover_f = min(total - 1, round(when(cover["at"], "cover") * fps) + 3) if cover else None
+    tmp = os.path.join(work, name + ".part.mp4")
+    final = os.path.join(out, name + ("-draft.mp4" if draft else ".mp4"))
+    sharp = "unsharp=5:5:0.45:5:5:0," if enlarge > 1.3 else ""
+    size = "scale=540:960:flags=area:" if draft else "scale="
+    enc = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", sound,
+         "-vf", f"{sharp}{size}in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-profile:v", "high",
+         "-preset", "ultrafast" if draft else "fast", "-crf", "24" if draft else "17", "-maxrate", "20M", "-bufsize", "40M", "-g", str(fps * 2),
+         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k",
+         "-shortest", "-movflags", "+faststart", tmp], stdin=subprocess.PIPE)
+    f, gi, began = 0, 0, time.time()
+    plan = [{"at": round(s["f0"] / fps, 2), "seconds": round((s["f1"] - s["f0"]) / fps, 2), "size": s["size"]} for s in shots]
+    live.say(stage="Cutting", shots=plan, total=round(total / fps, 2), done=0)
+    for p in pieces:
+        m = faces[p["mp4"]]
+        for fr in read_frames(p["mp4"], p["src"], p["f1"] - p["f0"], m.w, m.h, fps):
+            cx, top, ch = crop[f]
+            k = H / ch
+            img = cv2.warpAffine(fr, np.float32([[k, 0, W / 2 - cx * k], [0, k, -top * k]]), (W, H), flags=cv2.INTER_CUBIC,
+                                 borderMode=cv2.BORDER_REPLICATE)
+            img = grade(crowd.get(f, img), table)
+            if f not in crowd:
+                img = relight(img, float(bends[f]))
+            if f == cover_f:
+                cover_picture(img, cover["title"], os.path.join(out, name + "-cover.jpg"))
+            t = f / fps
+            keep, add = first if t < HEADLINE else later
+            img = cv2.add(cv2.multiply(img, keep, scale=1 / 255), add)
+            while gi < len(groups) - 1 and t >= groups[gi + 1]["s"]:
+                gi += 1
+            g = groups[gi]
+            if show and (g["s"] - 1e-3 <= t < g["e"] or f == 0):
+                new = next((w["s"] for w in g["words"] if w["gold"]), None)
+                pop = 1 + 0.10 * max(0, 1 - abs(t - new - 0.07) / 0.09) if new is not None else 1.0
+                put(img, g["img"], W / 2, H * CAPTION_Y, pop)
+            for a, b, pl in plates:
+                if a <= t < b:
+                    put(img, pl, W / 2, H * CAPTION_Y + 100)
+            last = img
+            img = closing(img, f)
+            enc.stdin.write(img.tobytes())
+            f += 1
+            if live.due():
+                live.picture(img, done=round(f / fps, 2), left=round((time.time() - began) / f * (total - f)),
+                             caption=" ".join(w["text"] for w in g["words"]))
+            if f % (fps * 5) == 0:
+                print(f"\r{name}: {f / fps:.0f} of {total / fps:.0f} s", end="", flush=True)
+    for n in range(total + extra - f):
+        enc.stdin.write(closing(last, f + n).tobytes())
+    enc.stdin.close()
+    if enc.wait():
+        die("the final encode failed")
+    os.replace(tmp, final)
+    print()
+    srt(groups, os.path.join(out, name + ".srt"))
+    sure = set(clip.get("checked", [])) | {int(k) for k in clip.get("corrections", {})}
+    save(os.path.join(out, name + ".report.json"), {
+        "clip": name, "file": final, "draft": draft, "seconds": round(total / fps, 2), "said": round(said, 2), "card_seconds": round(extra / fps, 2), "fps": fps,
+        "face_found": round(min(x.found for x in faces.values()), 2), "enlarge": round(enlarge, 2),
+        "shots": [{"at": round(s["f0"] / fps, 2), "seconds": round((s["f1"] - s["f0"]) / fps, 2), "size": s["size"], "enlarge": s["enlarge"],
+                   "face": s["face"]} for s in shots],
+        "pauses_shortened": len(pieces) - len(clip["ranges"]), "ranges": clip["ranges"],
+        "parts": len(clip.get("parts") or clip["ranges"]), "colour": colour, "sound": heard,
+        "unclear": [{"i": w["i"], "word": w["w"], "at": round(w["s"], 2)} for w in spoken if w["p"] < 0.5 and w["i"] not in sure],
+        "captions": [{"s": round(g["s"], 2), "e": round(g["e"], 2), "text": " ".join(w["text"] for w in g["words"]),
+                      "w": g["img"].shape[1] - 88} for g in groups],
+        "words": [[w["i"], round(w["s"], 2)] for w in spoken],
+        "scripture": [t for _, t in clip.get("scripture", [])], "cover": bool(cover)})
+    live.say(stage="Finished", done=round(total / fps, 2), left=0, finished=True)
+    return final
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("message")
+    ap.add_argument("clip", nargs="?")
+    ap.add_argument("--draft", action="store_true")
+    o = ap.parse_args()
+    folder = os.path.join(PROJECT, "messages", o.message)
+    if not os.path.isdir(folder):
+        die(f"no message folder {folder}; run prep.py first")
+    clips = load(os.path.join(folder, "clips.json"))
+    if o.clip and o.clip not in clips:
+        die(f"no clip called {o.clip}; clips.json has: {', '.join(clips) or 'nothing yet'}")
+    if not clips:
+        die("clips.json is empty: choose the moments first")
+    message, words = load(os.path.join(folder, "message.json")), load(os.path.join(folder, "words.json"))
+    bad = 0
+    for name in [o.clip] if o.clip else clips:
+        cut(folder, name, clips[name], message, words, o.draft)
+        bad |= subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.py"), o.message, name]).returncode
+    sys.exit(bad)
+
+
+if __name__ == "__main__":
+    main()

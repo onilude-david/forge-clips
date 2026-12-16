@@ -1,0 +1,29 @@
+{
+ "end_card": null,
+ "title": "Auto test",
+ "source": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\messages\\2026-12-15-auto-test\\source.mp4",
+ "link": null,
+ "setup": "auto",
+ "how": "words",
+ "look": "",
+ "start": null,
+ "stop": 60.0,
+ "speaker": "Revivalist Oluwanifemi Dahunsi",
+ "added": 1797358843.1441243,
+ "options": {
+  "pauses": true,
+  "captions": true,
+  "headline": false,
+  "card": false
+ },
+ "from": 0.0,
+ "to": 60.0,
+ "length": 142.0,
+ "fps": 30,
+ "size": [
+  1280,
+  720
+ ],
+ "found": 1,
+ "auto_cut": true
+}

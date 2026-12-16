@@ -1,0 +1,248 @@
+"""Shared pieces for the Forge clip scripts: paths, ffmpeg helpers, the working copy and the face track."""
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import sys
+import time
+
+import cv2
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT = os.path.dirname(HERE)
+BRAND = os.path.normpath(os.path.join(PROJECT, "..", "..", "design-systems", "the-forge"))
+LOGO = os.path.join(BRAND, "assets", "logo", "forge-lockup-white.png")
+FONTS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")
+CAPTION_FONT = os.path.join(FONTS, "TuskerGrotesk-5800Super.ttf")
+INFO_FONT = os.path.join(FONTS, "Montserrat-Black.ttf")
+YUNET = os.path.join(HERE, "models", "face_detection_yunet_2023mar.onnx")
+
+W, H = 1080, 1920
+SR = 48000
+# design-systems/the-forge/colors.css
+CREAM, GOLD, CHAR, ORANGE, SMOKE = (246, 234, 216), (242, 181, 68), (26, 15, 10), (255, 126, 40), (13, 8, 6)
+
+
+def die(msg):
+    sys.exit(f"STOP: {msg}")
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, **kw)
+    if r.returncode:
+        err = r.stderr if isinstance(r.stderr, str) else r.stderr.decode("utf-8", "replace")
+        die(f"{cmd[0]} failed:\n{err[-1500:]}")
+    return r
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+class Live:
+    """What the studio page shows while a script runs: work/live.json and a small picture, replaced about once a second."""
+
+    def __init__(self, work, **first):
+        self.work, self.state, self.last = work, {"pid": os.getpid(), "started": time.time(), **first}, 0.0
+        os.makedirs(work, exist_ok=True)
+        self.say()
+
+    def _swap(self, name, data):
+        tmp = os.path.join(self.work, name + ".tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+        for _ in range(5):                                       # Windows refuses the swap while the page is reading the file
+            try:
+                os.replace(tmp, os.path.join(self.work, name))
+                return
+            except PermissionError:
+                time.sleep(0.02)
+
+    def say(self, **now):
+        self.state.update(now, at=time.time())
+        self._swap("live.json", json.dumps(self.state, ensure_ascii=False).encode("utf-8"))
+
+    def due(self, every=0.8):
+        return time.time() - self.last >= every
+
+    def picture(self, frame, **now):
+        self.last = time.time()
+        ok, buf = cv2.imencode(".jpg", cv2.resize(frame, (540, 960), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 82])
+        self._swap("live.jpg", buf.tobytes())
+        self.say(**now)
+
+
+def probe(path):
+    """Size (after rotation), frame rate, length, transfer and the first audio track ffmpeg can read."""
+    info = json.loads(run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path]).stdout)
+    video = [s for s in info["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")]
+    if not video:
+        die(f"no video in {path}")
+    v = video[0]
+    audio = [s["index"] for s in info["streams"] if s["codec_type"] == "audio" and s.get("codec_name") not in (None, "unknown", "apac")]
+    num, den = (float(x) for x in v.get("avg_frame_rate", "30/1").split("/"))
+    rot = next((abs(int(d["rotation"])) for d in v.get("side_data_list", []) if "rotation" in d), 0)
+    w, h = (v["height"], v["width"]) if rot in (90, 270) else (v["width"], v["height"])
+    return {"w": w, "h": h, "fps": num / den if den else 30.0, "dur": float(info["format"]["duration"]),
+            "transfer": v.get("color_transfer", ""), "v": v["index"], "a": audio[0] if audio else None}
+
+
+def out_fps(info):
+    """Keep a 24 or 25 fps recording as it is; everything else goes out at 30."""
+    return next((f for f in (24, 25) if abs(info["fps"] - f) < 0.2), 30)
+
+
+def to_standard(transfer):
+    """The filter that brings phone HDR to standard colour. Worked out once for every colour, then looked up: twice as fast as doing it live."""
+    path, n = os.path.join(tempfile.gettempdir(), f"forge-clips-{transfer}-2.cube"), 49
+    if not os.path.exists(path):
+        g = np.round(np.linspace(0, 65535, n)).astype("<u2")
+        b, gr, r = np.meshgrid(g, g, g, indexing="ij")           # red changes fastest, as a .cube file wants
+        flat = np.stack([r, gr, b], -1).reshape(n, n * n, 3)
+        out = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{n * n}x{n}", "-i", "-", "-vf",
+                              f"format=gbrp16le,setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=gbr:range=pc,"
+                              "zscale=t=linear:npl=203,format=gbrpf32le,tonemap=mobius:desat=0,zscale=p=bt709:t=bt709:m=gbr:r=pc,format=gbrp16le,format=rgb48le",
+                              "-f", "rawvideo", "-"], input=flat.tobytes(), stdout=subprocess.PIPE, check=True).stdout
+        table = np.frombuffer(out, "<u2").reshape(-1, 3) / 65535
+        with open(f"{path}.{os.getpid()}", "w", encoding="ascii") as f:
+            f.write(f"LUT_3D_SIZE {n}\n" + "\n".join("%.6f %.6f %.6f" % tuple(v) for v in table) + "\n")
+        os.replace(f"{path}.{os.getpid()}", path)
+    name = path.replace("\\", "/").replace(":", "\\:")
+    return (f"zscale=m=gbr:r=pc,format=gbrp16le,lut3d=file='{name}':interp=tetrahedral,"
+            "setparams=color_primaries=bt709:color_trc=bt709:colorspace=gbr:range=pc,zscale=m=bt709:r=tv")
+
+
+def mezz(source, a, b, folder):
+    """A steady working copy of source seconds a..b: fixed frame rate, standard colour, no bigger than the cut needs. Cached."""
+    info, fps = probe(source), None
+    fps = out_fps(info)
+    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|3".encode()).hexdigest()[:10]
+    os.makedirs(folder, exist_ok=True)
+    mp4, wav = os.path.join(folder, key + ".mp4"), os.path.join(folder, key + ".wav")
+    if not (os.path.exists(mp4) and os.path.exists(wav)):
+        vf = [f"fps={fps}"]
+        short, most = min(info["w"], info["h"]), 2160 if info["w"] > info["h"] else 1620    # upright video needs fewer pixels
+        if short > most:
+            vf.append(f"scale=-2:{most}" if info["w"] > info["h"] else f"scale={most}:-2")
+        if info["transfer"] in ("arib-std-b67", "smpte2084"):     # phone HDR: bring it to standard colour
+            vf.append(to_standard(info["transfer"]))
+        vf.append("format=yuv420p")
+        tmp = mp4 + ".part.mp4"
+        run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.3f}", "-i", source, "-t", f"{b - a:.3f}", "-map", f"0:{info['v']}",
+             "-vf", ",".join(vf), "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-g", "15", "-an", tmp])
+        if info["a"] is None:
+            die("the recording has no sound track")
+        run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.3f}", "-i", source, "-t", f"{b - a:.3f}", "-map", f"0:{info['a']}",
+             "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", wav])
+        os.replace(tmp, mp4)
+    return mp4, wav, fps
+
+
+def light(source, a, b, folder):
+    """A small copy of source seconds a..b that a browser plays and can jump around in. The preview and quick drafts use it."""
+    info = probe(source)
+    fps = out_fps(info)
+    key = hashlib.sha1(f"{os.path.abspath(source)}|{os.path.getmtime(source)}|{a:.2f}|{b:.2f}|{fps}|light2".encode()).hexdigest()[:10]
+    os.makedirs(folder, exist_ok=True)
+    mp4, wav = os.path.join(folder, key + ".mp4"), os.path.join(folder, key + ".wav")
+    if info["a"] is None:
+        die("the recording has no sound track")
+    if not (os.path.exists(mp4) and os.path.exists(wav)):
+        vf = [f"fps={fps}", "scale=-2:720" if info["w"] > info["h"] else "scale=540:-2"]
+        if info["transfer"] in ("arib-std-b67", "smpte2084"):
+            vf.append(to_standard(info["transfer"]))
+        tmp, snd = f"{mp4}.{os.getpid()}.mp4", f"{wav}.{os.getpid()}.wav"
+        run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.3f}", "-i", source, "-t", f"{b - a:.3f}", "-map", f"0:{info['v']}", "-map", f"0:{info['a']}",
+             "-vf", ",".join(vf + ["format=yuv420p"]), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "21", "-g", "10", "-c:a", "aac", "-b:a", "128k",
+             "-ac", "1", "-movflags", "+faststart", tmp, "-map", f"0:{info['a']}", "-vn", "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", snd])
+        os.replace(snd, wav)
+        os.replace(tmp, mp4)
+    return mp4, wav, fps
+
+
+def read_frames(path, start, count, w, h, fps, vf=""):
+    """Yield `count` BGR frames from `start` seconds. The last good frame repeats if the file runs out."""
+    filters = ([vf] if vf else []) + ["scale=in_color_matrix=bt709:out_range=pc", "format=bgr24"]
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{max(0, start):.4f}", "-i", path, "-vf", ",".join(filters),
+                          "-frames:v", str(count), "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+    last = None
+    for _ in range(count):
+        buf = p.stdout.read(w * h * 3)
+        if len(buf) == w * h * 3:
+            last = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+        if last is None:
+            die(f"could not read pictures from {path} at {start:.2f}s")
+        yield last
+    p.stdout.close()
+    p.wait()
+
+
+class Faces:
+    """Where his face is, five times a second, in the working copy's pixels."""
+    FPS = 5
+
+    def __init__(self, path):
+        info = probe(path)
+        self.w, self.h = info["w"], info["h"]
+        cache = path + ".faces.json"
+        if os.path.exists(cache):
+            raw = load(cache)
+        else:
+            raw = self._detect(path, info)
+            save(cache, raw)
+        self.found = sum(1 for r in raw if r) / max(1, len(raw))
+        self.track = self._follow(raw)
+
+    def _detect(self, path, info):
+        sw = min(1280, self.w) if self.w > self.h else min(720, self.w)
+        sh = int(round(sw * self.h / self.w / 2)) * 2
+        sw = sw // 2 * 2
+        det = cv2.FaceDetectorYN.create(YUNET, "", (sw, sh), 0.65, 0.3, 50)
+        k, out = self.w / sw, []
+        for f in read_frames(path, 0, max(1, int(info["dur"] * self.FPS)), sw, sh, self.FPS, f"fps={self.FPS},scale={sw}:{sh}"):
+            _, faces = det.detect(np.ascontiguousarray(f))
+            out.append([[float((x + w / 2) * k), float((y + h / 2) * k), float(h * k), float(r[14])]
+                        for r in (faces if faces is not None else []) for x, y, w, h in [r[:4]]])
+        return out
+
+    def _follow(self, raw):
+        """One person through the recording: big and near where he just was beats big alone."""
+        prev, rows = None, []
+        for faces in raw:
+            if not faces:
+                rows.append([np.nan] * 3)
+                continue
+            def score(f):
+                s = f[2] * f[3]
+                if prev is not None:
+                    s *= np.exp(-np.hypot(f[0] - prev[0], f[1] - prev[1]) / (0.18 * self.w))
+                return s
+            prev = max(faces, key=score)
+            rows.append(prev[:3])
+        arr = np.array(rows, float)
+        good = ~np.isnan(arr[:, 0])
+        if not good.any():
+            return None
+        n = np.arange(len(arr))
+        for c in range(3):
+            col = np.interp(n, n[good], arr[good, c])
+            pad = np.pad(col, 2, mode="edge")
+            arr[:, c] = [np.median(pad[i:i + 5]) for i in range(len(col))]
+        return arr
+
+    def span(self, a, b):
+        i = int(np.clip(a * self.FPS, 0, len(self.track) - 1))
+        return self.track[i:max(i + 1, int(np.ceil(b * self.FPS)))]
+
+    def at(self, t):
+        x = np.clip(np.asarray(t) * self.FPS, 0, len(self.track) - 1)
+        n = np.arange(len(self.track))
+        return [np.interp(x, n, self.track[:, c]) for c in range(3)]

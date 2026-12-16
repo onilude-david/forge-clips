@@ -1,0 +1,28 @@
+{
+ "end_card": null,
+ "title": "Isaiah 58 test",
+ "source": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\messages\\2026-12-15-isaiah-58\\source.mp4",
+ "link": null,
+ "setup": "teach",
+ "how": "words",
+ "look": "",
+ "start": 0.0,
+ "stop": null,
+ "speaker": "Revivalist Oluwanifemi Dahunsi",
+ "added": 1797357163.9800427,
+ "options": {
+  "pauses": true,
+  "captions": true,
+  "headline": true,
+  "card": false
+ },
+ "from": 0.0,
+ "to": 142.0,
+ "length": 142.0,
+ "fps": 30,
+ "size": [
+  1280,
+  720
+ ],
+ "found": 2
+}

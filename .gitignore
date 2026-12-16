@@ -1,0 +1,13 @@
+__pycache__/
+*.tmp
+.impeccable/
+
+# The recordings, working copies and finished videos stay on the laptop. Only the words, the clip choices and the approvals are kept here.
+messages/*/*
+!messages/*/message.json
+!messages/*/words.json
+!messages/*/sound.json
+!messages/*/clips.json
+!messages/*/moments.md
+messages/.*
+backups/

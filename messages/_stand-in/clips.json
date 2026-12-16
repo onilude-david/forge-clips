@@ -1,0 +1,132 @@
+{
+ "test": {
+  "ranges": [
+   [
+    0,
+    59
+   ],
+   [
+    75,
+    101
+   ]
+  ],
+  "emphasis": [
+   4,
+   9,
+   12,
+   20,
+   34,
+   58,
+   92
+  ],
+  "checked": [
+   0,
+   41,
+   85,
+   93,
+   36,
+   84,
+   94
+  ],
+  "corrections": {
+   "4": "builder?",
+   "9": "Badagry?"
+  },
+  "scripture": [
+   [
+    22,
+    "TEST 1:5"
+   ]
+  ],
+  "cover": {
+   "title": [
+    "Change your",
+    "community"
+   ],
+   "at": 34
+  },
+  "drop": [],
+  "headline": "Change your community",
+  "shots": [
+   [
+    0,
+    "tight"
+   ],
+   [
+    10,
+    "wide"
+   ],
+   [
+    22,
+    "tight"
+   ],
+   [
+    33,
+    "wide"
+   ],
+   [
+    48,
+    "tight"
+   ],
+   [
+    75,
+    "medium"
+   ],
+   [
+    94,
+    "wide"
+   ]
+  ],
+  "parts": [
+   [
+    0,
+    59
+   ],
+   [
+    75,
+    101
+   ]
+  ],
+  "gold": [
+   4,
+   9,
+   12,
+   20,
+   34,
+   58,
+   92
+  ],
+  "keep_pauses": [],
+  "crowd": [
+   {
+    "file": "C:\\Users\\onilu\\AppData\\Local/Temp/claude/s/475400720815/scratchpad\\isaiah.mp4",
+    "in": 1.0,
+    "at": 40,
+    "seconds": 2.0
+   }
+  ],
+  "whole": [
+   14,
+   15,
+   16
+  ],
+  "captions": true,
+  "end_card": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\studio\\kept\\flyer-20261215-191346.jpg",
+  "cut": {
+   "hash": "8973c243d2b6",
+   "draft": true,
+   "at": 1797358521.310133
+  },
+  "back": "",
+  "approved": "697f9005edaf",
+  "day": "2026-12-15",
+  "hour": "18:00",
+  "posted": false,
+  "post": {
+   "Instagram": "New words",
+   "TikTok": "",
+   "YouTube": ""
+  },
+  "card": true
+ }
+}

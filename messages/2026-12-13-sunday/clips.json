@@ -1,0 +1,383 @@
+{
+ "jesus-slept-in-a-boat": {
+  "ranges": [
+   [
+    35,
+    61
+   ],
+   [
+    74,
+    128
+   ]
+  ],
+  "emphasis": [
+   39,
+   47,
+   52,
+   75,
+   103,
+   115,
+   121,
+   128
+  ],
+  "keep_pauses": [],
+  "captions": true,
+  "card": true,
+  "headline": "Jesus slept in a boat",
+  "title": "Jesus slept in a boat",
+  "state": "new",
+  "score": 77,
+  "points": [
+   24,
+   21,
+   12,
+   12,
+   8
+  ],
+  "why": "It opens on a line nobody expects, answers it with Jesus asleep in the boat, and lands on why people are anxious.",
+  "care": "His lines about not dying by aircraft or car are his own conviction. Check he is happy for them to stand alone.",
+  "post": {
+   "Instagram": "",
+   "TikTok": "",
+   "YouTube": ""
+  },
+  "cover": {
+   "title": [
+    "JESUS SLEPT",
+    "IN A BOAT"
+   ],
+   "at": 54
+  },
+  "by": "hand",
+  "parts": [
+   [
+    35,
+    128
+   ]
+  ],
+  "drop": [
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73
+  ],
+  "gold": [
+   39,
+   47,
+   52,
+   75,
+   103,
+   115,
+   121,
+   128
+  ],
+  "corrections": {
+   "102": "the"
+  },
+  "checked": [
+   66,
+   67,
+   104,
+   124
+  ],
+  "shots": [],
+  "scripture": [],
+  "crowd": [],
+  "end_card": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\studio\\kept\\end-card-connect.jpg",
+  "cut": {
+   "hash": "5cb0f48fe847",
+   "draft": false,
+   "at": 1797380165.6873646
+  },
+  "back": "",
+  "approved": "6b488a6e2b1d"
+ },
+ "the-one-who-speaks": {
+  "ranges": [
+   [
+    140,
+    175
+   ],
+   [
+    183,
+    211
+   ],
+   [
+    222,
+    276
+   ]
+  ],
+  "emphasis": [
+   140,
+   154,
+   167,
+   175,
+   197,
+   211,
+   236,
+   247,
+   253,
+   258,
+   261,
+   269,
+   276
+  ],
+  "keep_pauses": [
+   258
+  ],
+  "captions": true,
+  "card": true,
+  "headline": "My account balance",
+  "title": "The authority of the One who speaks",
+  "state": "new",
+  "score": 85,
+  "points": [
+   25,
+   23,
+   18,
+   11,
+   8
+  ],
+  "why": "A verse everyone knows meets the account balance everyone checks. It climbs to the loudest point of the message and ends quietly.",
+  "care": "Two lines after “a time that man cannot experience” are left out because they cannot be heard clearly.",
+  "post": {
+   "Instagram": "",
+   "TikTok": "",
+   "YouTube": ""
+  },
+  "cover": {
+   "title": [
+    "GREATER IS HE",
+    "THAT IS IN ME"
+   ],
+   "at": 276
+  },
+  "by": "hand",
+  "parts": [
+   [
+    140,
+    276
+   ]
+  ],
+  "drop": [
+   176,
+   177,
+   178,
+   179,
+   180,
+   181,
+   182,
+   212,
+   213,
+   214,
+   215,
+   216,
+   217,
+   218,
+   219,
+   220,
+   221
+  ],
+  "gold": [
+   140,
+   154,
+   167,
+   175,
+   197,
+   211,
+   236,
+   247,
+   253,
+   258,
+   261,
+   269,
+   276
+  ],
+  "corrections": {
+   "167": "account balance.",
+   "200": "one",
+   "201": "who",
+   "202": "speaks.",
+   "232": "who",
+   "233": "sits",
+   "234": "in",
+   "235": "heaven",
+   "236": "will laugh."
+  },
+  "checked": [
+   140,
+   147,
+   178,
+   179,
+   201,
+   203,
+   212,
+   215,
+   216,
+   221,
+   224,
+   231
+  ],
+  "scripture": [
+   [
+    229,
+    "PSALM 2:4"
+   ]
+  ],
+  "shots": [],
+  "crowd": [],
+  "end_card": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\studio\\kept\\end-card-connect.jpg",
+  "cut": {
+   "hash": "dfb4ce994d7e",
+   "draft": false,
+   "at": 1797380539.7214668
+  },
+  "back": "",
+  "approved": "ee333abed873"
+ },
+ "a-church-without-walls": {
+  "ranges": [
+   [
+    299,
+    303
+   ],
+   [
+    310,
+    314
+   ],
+   [
+    328,
+    342
+   ],
+   [
+    376,
+    444
+   ]
+  ],
+  "emphasis": [
+   303,
+   314,
+   332,
+   342,
+   382,
+   387,
+   394,
+   400,
+   413,
+   424,
+   432,
+   444
+  ],
+  "keep_pauses": [
+   413
+  ],
+  "captions": true,
+  "card": true,
+  "headline": "First of March",
+  "title": "A church without walls",
+  "state": "new",
+  "score": 75,
+  "points": [
+   22,
+   21,
+   14,
+   9,
+   9
+  ],
+  "why": "The story of how The Forge opened: a hospital bed, a date God gave, and the people he saw coming.",
+  "care": "It tells of his time in hospital. Check he is happy for that to go out.",
+  "post": {
+   "Instagram": "",
+   "TikTok": "",
+   "YouTube": ""
+  },
+  "cover": {
+   "title": [
+    "A CHURCH",
+    "WITHOUT WALLS"
+   ],
+   "at": 438
+  },
+  "by": "hand",
+  "parts": [
+   [
+    299,
+    342
+   ],
+   [
+    376,
+    444
+   ]
+  ],
+  "drop": [
+   304,
+   305,
+   306,
+   307,
+   308,
+   309,
+   315,
+   316,
+   317,
+   318,
+   319,
+   320,
+   321,
+   322,
+   323,
+   324,
+   325,
+   326,
+   327
+  ],
+  "gold": [
+   303,
+   314,
+   332,
+   342,
+   382,
+   387,
+   394,
+   400,
+   413,
+   424,
+   432,
+   444
+  ],
+  "corrections": {
+   "409": "open",
+   "410": ""
+  },
+  "checked": [
+   299,
+   310,
+   317,
+   333,
+   352,
+   358,
+   371,
+   373,
+   410,
+   439
+  ],
+  "shots": [],
+  "scripture": [],
+  "crowd": [],
+  "end_card": "C:\\Users\\onilu\\The Forge\\projects\\forge-clips\\studio\\kept\\end-card-connect.jpg",
+  "cut": {
+   "hash": "e8489994a4ed",
+   "draft": false,
+   "at": 1797379956.8432577
+  },
+  "back": "",
+  "approved": "697dbc864fdc"
+ }
+}

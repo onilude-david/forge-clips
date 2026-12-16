@@ -1,0 +1,30 @@
+{
+ "end_card": null,
+ "source": "C:\\Users\\onilu\\Downloads\\IMG_1028.MOV",
+ "title": "Sunday, 13 December",
+ "from": 0.0,
+ "to": 177.56,
+ "length": 177.56,
+ "fps": 30,
+ "size": [
+  2160,
+  3840
+ ],
+ "setup": "teach",
+ "speaker": "Revivalist Oluwanifemi Dahunsi",
+ "added": 1797360703.5650582,
+ "link": null,
+ "options": {
+  "pauses": true,
+  "captions": true,
+  "headline": true,
+  "card": false
+ },
+ "look": "",
+ "start": null,
+ "stop": null,
+ "how": "words",
+ "found": 3,
+ "looks": 1,
+ "label": "Revivalist Oluwanifemi Dahunsi"
+}
