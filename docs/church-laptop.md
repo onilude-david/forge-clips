@@ -55,6 +55,16 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -Voice -Words
 2. Install Claude Code and sign in, for suggested moments and post text. Without it, moments are found by sound only.
 3. Put every **MUST FIX** right. **BETTER** can wait.
 
+## Bringing in a new version
+
+The code is kept at https://github.com/onilude-david/forge-clips, which is private. The folder copied from the design laptop already
+knows that address. Close the studio, run `git pull` inside `forge-clips`, and open the studio again.
+
+- Let the church laptop in with a read-only deploy key for this one repository. Do not sign in there with a personal GitHub account:
+  that opens every repository it has.
+- Recordings, finished videos, the fonts and `design-systems` are not in it. They still travel by USB.
+- Work on a message on one laptop only, or the two sets of choices will clash.
+
 ## Every Sunday
 
 1. Double-click **Start the studio.command** on a Mac, or **Start the studio.cmd** on Windows. Keep its window open.
