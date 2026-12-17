@@ -163,7 +163,9 @@ function moving() {                                                // everything
       now.style.cssText = `height:${tall}cqh;width:${wide}cqh;left:calc(50cqw - ${x * wide}cqh);top:${-y * tall}cqh`
     }
     const g = c.captions !== false && c.caps.find((x, i) => (x[0] <= s.t && s.t < x[1]) || (!i && s.t < x[0])), v = (c.scripture || [])[0], vt = v && wordTime(c, v[0]), hit = (c.crowd || []).find(x => { const t = wordTime(c, x.at); return s.t >= t && s.t < t + x.seconds })
-    const html = g ? g[2].map(([w, gold]) => gold ? `<em>${esc(w)}</em>` : esc(w)).join(' ') : ''; const cap = $('.cap', n); if (cap.innerHTML !== html) { cap.innerHTML = html; cap.style.setProperty('--fit', 1); if (html) cap.style.setProperty('--fit', Math.min(1, cap.clientWidth / cap.scrollWidth)) }
+    const cs = c.caption_style || 'nifemi'; n.dataset.cs = cs                                  // church laptop: the caption style; his moves a blue box onto the word being said
+    const lit = g ? g[2].reduce((k, x, i) => i && x[2] != null && s.t >= x[2] - .04 ? i : k, 0) : 0
+    const html = g ? g[2].map(([w, gold], i) => (cs === 'nifemi' ? i === lit : cs === 'forge' && gold) ? `<em>${esc(w)}</em>` : esc(w)).join(' ') : ''; const cap = $('.cap', n); if (cap.innerHTML !== html) { cap.innerHTML = html; cap.style.setProperty('--fit', 1); if (html) cap.style.setProperty('--fit', Math.min(1, cap.clientWidth / cap.scrollWidth)) }
     const plate = $('.plate', n); plate.hidden = !v || s.t < vt || s.t > vt + 3; plate.textContent = v?.[1] || ''
     const low = `<b>${esc(M.sermon)}</b><span>${esc(M.speaker)}</span>`; if (n.low !== low) { n.low = low; $('.name', n).innerHTML = low }
     let k = $('.crowdpic', n); if (hit && !k) { k = document.createElement('img'); k.className = 'crowdpic'; k.alt = ''; $('.over', n).before(k) } if (k) { k.hidden = !hit; if (hit) k.src = M.crowd.find(x => x.file === hit.file)?.pic || '' }

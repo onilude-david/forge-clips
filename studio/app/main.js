@@ -239,6 +239,7 @@ document.addEventListener('change', e => {
   if ('switch' in d) return openMsg(e.target.value, s.page === 'read' ? 'read' : 'clips')
   if (d.opt) s.opts[d.opt] = e.target.checked
   if (d.clip) change({ [d.clip]: e.target.checked })
+  if (d.clipv) change({ [d.clipv]: e.target.value })            // church laptop: the caption style
   if (d.set) { s[d.set] = e.target.value; draw() }
 })
 document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) s.folds[k] = e.target.open }, true)

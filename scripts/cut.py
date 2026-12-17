@@ -47,6 +47,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common import (CAPTION_AIR, CAPTION_CAP, CAPTION_FONT, CHAR, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE,
                     SR, W, Faces, Live, Lost, Writer, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
+from common import BLUE, BOX, WHITE, face                                  # church laptop: the CCI look
 
 FACE = {"tight": 0.122, "medium": 0.092}                         # his face as a share of the frame height
 FACE_Y = {"tight": 0.270, "medium": 0.250, "wide": 0.250}        # where its centre sits
@@ -58,7 +59,8 @@ MAX_GAP, PAD_IN, PAD_OUT = 1.15, 0.20, 0.45                      # a pause over 
 CAPTION_Y = 0.58                                                 # centre of the caption
 TAIL, CARD = 0.45, 3.4                            # seconds
 RUN, CLOSE = 1.4, 1.3                                            # after his last word: the picture carries on, then the Forge logo
-UNDER, PAUSE_LIFT = 17.0, 6.0                                     # the instruments: dB below his voice while he speaks, and how much they rise when he pauses
+UNDER, PAUSE_LIFT = 28.0, 2.0                                     # the instruments: dB below his voice while he speaks, and how much they rise when he pauses
+# Church laptop: keyboard very faint (was 17.0, 6.0, and a floor of -18 below). Set 17 December 2026.
 POOL = ThreadPoolExecutor(4)
 
 
@@ -254,7 +256,7 @@ def full_size(faces, info):
 
 
 # ---------- the colour ----------
-DEPTH, COLOUR = 1.06, 0.90                                       # the grade: a little deeper, a little less colour than the phone gives
+DEPTH, COLOUR = 1.0, 1.0                                         # the grade. Church laptop, CCI look: the phone's own colour (was 1.06, 0.90)
 
 
 def grade_table(pieces, faces):
@@ -385,7 +387,7 @@ def texture(img, soft, n):
     fine = np.clip(luma - cv2.GaussianBlur(luma, (0, 0), 1.6), -14, 14)
     dx, dy = n * 37 % 64, n * 23 % 64
     weight = cv2.LUT(y[..., 0], (np.float32(0.30) + 2.4 * (v := np.arange(256, dtype=np.float32) / 255) * (1 - v)).astype(np.float32))     # least on white and black
-    out = luma + fine * (-0.36 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft)
+    out = luma + fine * (-0.36 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft) * 0.0   # church laptop: no grain, as CCI
     y[..., 0] = np.clip(out + 0.5, 0, 255).astype(np.uint8)
     return cv2.cvtColor(y, cv2.COLOR_YCrCb2BGR)
 
@@ -435,16 +437,49 @@ def lettering(parts, fnt, space=None, shadow=12, air=CAPTION_AIR):
     return Image.alpha_composite(img, text)
 
 
+def boxed(text, fnt, air=CAPTION_AIR, colour=WHITE, fill=BOX, alpha=235):
+    """Church laptop, the CCI look: white capitals on a dark rounded box, no shadow."""
+    box = fnt.getbbox("H")
+    cap = box[3] - box[1]
+    air *= cap
+    x, marks = 0.0, []
+    for a, b in zip(text, text[1:] + " "):
+        marks.append((a, x))
+        x += fnt.getlength(a + b) - fnt.getlength(b) + (air if a != " " else 0)
+    wide = x - air
+    px, py = round(cap * 0.42), round(cap * 0.34)
+    size = (int(wide) + px * 2, cap + py * 2)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=round(cap * 0.28), fill=fill + (alpha,))
+    for c, dx in marks:
+        d.text((px + dx, py - box[1]), c, font=fnt, fill=colour + (255,))
+    return img
+
+
+# Church laptop, 17 December 2026: caption styles the studio lets them pick per clip.
+# name: (font, height of a capital in px, space between letters, most words on the screen)
+STYLES = {"nifemi": (face("Montserrat-Black.ttf"), 38, 0.01, 2),            # as on @nifemidahunsi: white, the word being said on a blue box
+          "cci": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3),       # as CCI: white capitals on a dark rounded box
+          "forge": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3)}     # the Forge's own: cream on a soft shadow, main words in gold
+STYLE = "nifemi"
+
+
+def style_of(clip):
+    return clip.get("caption_style") if clip.get("caption_style") in STYLES else STYLE
+
+
 def group_captions(spoken, clip):
     """One to three words at a time, broken where he breathes."""
     fixes, gold = {int(k): v for k, v in clip.get("corrections", {}).items()}, set(clip.get("emphasis", []))
+    most = STYLES[style_of(clip)][3]                             # church laptop: two words for his style, three for the others
     groups, cur = [], []
     for n, w in enumerate(spoken):
         text = re.sub(r"^[^\w'\"]+|[^\w'!?%]+$", "", fixes.get(w["i"], w["w"])).upper()
         if not text:
             continue
         item = {**w, "text": text, "gold": w["i"] in gold}
-        if cur and (len(cur) == 3 or len(" ".join(c["text"] for c in cur)) + len(text) > 13 or w["s"] - cur[-1]["e"] > 0.35
+        if cur and (len(cur) == most or len(" ".join(c["text"] for c in cur)) + len(text) > 13 or w["s"] - cur[-1]["e"] > 0.35
                     or re.search(r"[.?!,;:]$", cur[-1]["w"]) or (item["gold"] and any(c["gold"] for c in cur))):
             groups.append(cur)
             cur = []
@@ -455,10 +490,10 @@ def group_captions(spoken, clip):
         near = b[0]["s"] - a[-1]["e"] < 0.6
         if not a or not near or re.search(r"[.?!,;:]$", a[-1]["w"]):
             continue
-        short = len(" ".join(c["text"] for c in a + b)) <= 16 and len(a + b) <= 3
+        short = len(" ".join(c["text"] for c in a + b)) <= 16 and len(a + b) <= most  # church laptop: was 3
         if min(len(a), len(b)) == 1 and short and sum(c["gold"] for c in a + b) < 2:
             b[:0], a[:] = a[:], []
-        elif len(b) == 1 and len(b[0]["text"]) < 6 and len(a) == 3 and not (a[-1]["gold"] and b[0]["gold"]):
+        elif most == 3 and len(b) == 1 and len(b[0]["text"]) < 6 and len(a) == 3 and not (a[-1]["gold"] and b[0]["gold"]):
             b.insert(0, a.pop())
     groups = [g for g in groups if g]
     for n in range(len(groups) - 1):                             # "I" ... "can't die by": a breath after the first word must not leave it alone
@@ -466,7 +501,7 @@ def group_captions(spoken, clip):
         if len(a) == 1 and len(a[0]["text"]) <= 2 and b[0]["s"] - a[0]["e"] < 0.9 and not re.search(r"[.?!]$", a[0]["w"]):
             b[:0], a[:] = a[:], []
             nxt = groups[n + 2] if n + 2 < len(groups) else None
-            if len(b) > 3 and nxt and len(nxt) < 3 and nxt[0]["s"] - b[-1]["e"] < 0.35:
+            if len(b) > most and nxt and len(nxt) < most and nxt[0]["s"] - b[-1]["e"] < 0.35:
                 nxt.insert(0, b.pop())
     groups = [g for g in groups if g]
     out = []
@@ -476,16 +511,62 @@ def group_captions(spoken, clip):
     return out
 
 
-def draw_captions(groups):
+def spoken_word(words, fnt, lit, air=CAPTION_AIR):
+    """Church laptop, his Instagram style: white capitals on a soft shadow, the word being said on a blue rounded box."""
+    box = fnt.getbbox("H")
+    cap = box[3] - box[1]
+    air *= cap
+    space = fnt.getlength(" ") + air
+
+    def wide(word):
+        return sum(fnt.getlength(a + b) - fnt.getlength(b) + air for a, b in zip(word, word[1:] + " ")) - air
+    px, py, pad = round(cap * 0.26), round(cap * 0.30), 44
+    sizes = [wide(w) for w in words]
+    size = (int(sum(sizes) + space * (len(words) - 1)) + (px + pad) * 2, cap + (py + pad) * 2)
+    dark, text = Image.new("L", size, 0), Image.new("RGBA", size, (0, 0, 0, 0))
+    d, t, x, top = ImageDraw.Draw(dark), ImageDraw.Draw(text), float(pad + px), pad + py - box[1]
+    for n, (word, w) in enumerate(zip(words, sizes)):
+        if n == lit:
+            t.rounded_rectangle((x - px, pad, x + w + px, pad + cap + py * 2), radius=round(cap * 0.22), fill=BLUE + (255,))
+        x0 = x
+        for a, b in zip(word, word[1:] + " "):
+            if n != lit:
+                d.text((x0, top + 2), a, font=fnt, fill=255)
+            x0 += fnt.getlength(a + b) - fnt.getlength(b) + air
+        x += w + space
+    x = float(pad + px)
+    for word, w in zip(words, sizes):
+        x0 = x
+        for a, b in zip(word, word[1:] + " "):
+            t.text((x0, top), a, font=fnt, fill=WHITE + (255,))
+            x0 += fnt.getlength(a + b) - fnt.getlength(b) + air
+        x += w + space
+    img = Image.new("RGBA", size, SMOKE + (0,))
+    img.putalpha(Image.fromarray(np.clip(np.array(dark.filter(ImageFilter.GaussianBlur(6)), np.float32) * 0.9, 0, 200).astype(np.uint8)))
+    return Image.alpha_composite(img, text)
+
+
+def draw_captions(groups, style=STYLE):
+    """Church laptop: one picture per word being said, so his style can move the blue box; the others repeat one picture."""
+    path, top, air, _ = STYLES[style]
     for g in groups:
-        cap = CAPTION_CAP
-        parts = [(w["text"], GOLD if w["gold"] else CREAM) for w in g["words"]]
+        cap, words = top, [w["text"] for w in g["words"]]
         while True:
-            img = lettering(parts, cap_font(CAPTION_FONT, cap))
-            if img.width - 88 <= 800 or cap < 40:
+            fnt = cap_font(path, cap)
+            if style == "nifemi":
+                imgs = [spoken_word(words, fnt, n, air=air) for n in range(len(words))]
+                wide = imgs[0].width - 88
+            elif style == "cci":
+                imgs = [boxed(" ".join(words), fnt, air=air)]
+                wide = imgs[0].width
+            else:
+                imgs = [lettering([(w["text"], GOLD if w["gold"] else CREAM) for w in g["words"]], fnt, air=air)]
+                wide = imgs[0].width - 88
+            if wide <= 800 or cap < 24:
                 break
             cap = int(cap * 0.92)
-        g["img"] = np.array(img)
+        g["imgs"] = [np.array(x) for x in imgs]
+        g["img"] = g["imgs"][0]
     return groups
 
 
@@ -504,11 +585,12 @@ def plate(text):
 def standing_layer(title, name=""):
     """What stays on screen: soft dark at top and bottom, the logo, the sermon title and his name."""
     y = np.arange(H, dtype=np.float32)
-    dark = np.clip(1 - y / 420, 0, 1) ** 1.6 * 0.20 + np.clip((y - 1240) / 680, 0, 1) ** 1.2 * 0.56       # light: a white wall must stay clean
+    dark = np.zeros_like(y)                                      # church laptop, 17 December 2026: no dark shade at top and bottom (was below)
+    # dark = np.clip(1 - y / 420, 0, 1) ** 1.6 * 0.20 + np.clip((y - 1240) / 680, 0, 1) ** 1.2 * 0.56       # light: a white wall must stay clean
     a = np.repeat((np.clip(dark, 0, 1) * 255).astype(np.uint8)[:, None], W, 1)
     img = Image.fromarray(np.dstack([np.full((H, W), c, np.uint8) for c in SMOKE] + [a]), "RGBA")
     logo = Image.open(LOGO).convert("RGBA")
-    logo = logo.resize((190, round(190 * logo.height / logo.width)), Image.LANCZOS)
+    logo = logo.resize((150, round(150 * logo.height / logo.width)), Image.LANCZOS)              # church laptop: smaller, as CCI (was 190)
     under = Image.new("L", (W, H), 0)                            # a soft shadow: the white mark must hold on a white wall
     under.paste(logo.getchannel("A"), ((W - logo.width) // 2, 99))
     soft = np.array(under.filter(ImageFilter.GaussianBlur(14))).astype(np.float32) * 1.5 + np.array(under.filter(ImageFilter.GaussianBlur(4))) * 0.5
@@ -516,7 +598,24 @@ def standing_layer(title, name=""):
     shade.putalpha(Image.fromarray(np.clip(soft, 0, 190).astype(np.uint8)))
     img = Image.alpha_composite(img, shade)
     img.alpha_composite(logo, ((W - logo.width) // 2, 96))
-    rows = [(t, f, c, air, y) for t, f, c, air, y in ((title.upper(), INFO_FONT, 28, 0.06, 1510), (name, NAME_FONT, 21 if title else 25, 0.03, 1562 if title else 1520)) if t]
+    # Church laptop, the CCI look with the font spec: boxes low down, stacked from y = 1600. A small "SERMON TITLE" label,
+    # the title in Montserrat Black (28 px capitals), his name under it in Montserrat SemiBold (21 px, 25 px when there is no title).
+    y0, stack = 1600, []
+    if title:
+        stack.append(boxed("SERMON TITLE", cap_font(INFO_FONT, 15), air=0.08))
+    for text, path, cap, air in ((title.upper(), INFO_FONT, 28, 0.06), (name, NAME_FONT, 21 if title else 25, 0.03)):
+        if not text:
+            continue
+        while True:
+            line = boxed(text, cap_font(path, cap), air=air)
+            if line.width <= 860 or cap <= 15:
+                break
+            cap -= 1
+        stack.append(line)
+    for line in stack:
+        img.alpha_composite(line, ((W - line.width) // 2, y0))
+        y0 += line.height + 8
+    rows = []                                                    # was: the title in Montserrat at 1510 and his name at 1562, as shadowed text over an orange rule
     for text, path, cap, air, y in rows:
         while True:
             line = lettering([(text, CREAM)], cap_font(path, cap), shadow=9, air=air)
@@ -720,7 +819,7 @@ def build_sound(pieces, spoken, fps, said, card, work, name):
         over = float(np.median((power[0] - power[1])[heard]))             # how far his voice stands over the instruments as recorded
         rest = fuller(rest)
         now_ = [10 * np.log10((t[:len(talking) * hop].reshape(-1, hop) ** 2).mean(1) + 1e-9) for t in (voice, rest.mean(0))]
-        under = float(np.clip(np.median((now_[0] - now_[1])[heard]) - UNDER, -18, 6))       # felt, never in the way
+        under = float(np.clip(np.median((now_[0] - now_[1])[heard]) - UNDER, -40, 6))       # felt, never in the way
         ride = breathe(voice, under)
     else:
         voice, rest = mix.copy(), np.zeros_like(mix)
@@ -819,7 +918,7 @@ def cut(folder, name, clip, message, words, draft):
     pieces[-1]["secs"] = pieces[-1]["f1"] / fps
     bends = even_light(pieces, faces, table)
     colour["evened"] = [round(float(bends.min()), 2), round(float(bends.max()), 2)]
-    groups = draw_captions(group_captions(spoken, clip))
+    groups = draw_captions(group_captions(spoken, clip), style_of(clip))
     groups[-1]["e"] = said + 0.5                                 # the last words rest on the screen
     show = clip.get("captions", True)
     start_of = {w["i"]: w["s"] for w in spoken}
@@ -903,7 +1002,8 @@ def cut(folder, name, clip, message, words, draft):
             if show and (g["s"] - 1e-3 <= t < g["e"] or f == 0):
                 new = next((w["s"] for w in g["words"] if w["gold"]), None)
                 pop = 1 + 0.10 * max(0, 1 - abs(t - new - 0.07) / 0.09) if new is not None else 1.0
-                put(img, g["img"], W / 2, H * CAPTION_Y, pop)
+                lit = sum(1 for w in g["words"][1:] if t >= w["s"] - 0.04)   # church laptop: the blue box moves to the word being said
+                put(img, g["imgs"][min(lit, len(g["imgs"]) - 1)], W / 2, H * CAPTION_Y, pop)
             for a, b, pl in plates:
                 if a <= t < b:
                     put(img, pl, W / 2, H * CAPTION_Y + 100)

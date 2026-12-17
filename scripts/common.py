@@ -38,8 +38,11 @@ def own_python(name):
 
 
 # The caption faces, all from the design system: (file, height of a capital in px, space between letters)
-CAPTIONS = {"champion": ("Champion-HTF-Welterweight.otf", 56, 0.05), "montserrat": ("Montserrat-ExtraBold.ttf", 39, 0.01), "tusker": ("TuskerGrotesk-5800Super.ttf", 50, 0.04)}
-CAPTION_STYLE = os.environ.get("FORGE_CLIPS_CAPTIONS", "champion")
+CAPTIONS = {"champion": ("Champion-HTF-Welterweight.otf", 56, 0.05), "montserrat": ("Montserrat-ExtraBold.ttf", 39, 0.01), "tusker": ("TuskerGrotesk-5800Super.ttf", 50, 0.04),
+            "nifemi": ("Montserrat-Black.ttf", 38, 0.01)}         # church laptop: as on @nifemidahunsi, white with a blue box on the word being said
+# Church laptop, 17 December 2026: his own Instagram caption style (was "champion").
+CAPTION_STYLE = os.environ.get("FORGE_CLIPS_CAPTIONS", "nifemi")
+WHITE, BOX, BLUE = (255, 255, 255), (38, 40, 68), (45, 115, 225)                     # caption letters, and the dark rounded box behind them
 CAPTION_FONT, CAPTION_CAP, CAPTION_AIR = (face(CAPTIONS[CAPTION_STYLE][0]), *CAPTIONS[CAPTION_STYLE][1:])
 COVER_FONT = face("TuskerGrotesk-5800Super.ttf")
 NAME_FONT = face("Montserrat-SemiBold.ttf")

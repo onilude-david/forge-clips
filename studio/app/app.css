@@ -647,3 +647,33 @@ h2, h3, .post strong, .pile span { overflow-wrap: anywhere; }
   .list > ul > li:not(.none) { flex: 0 0 250px; }
   .list > ul button:not(.btn) { height: 100%; }
 }
+
+/* Church laptop, 17 December 2026: the CCI look with the font spec, so the page shows what the cut now draws.
+   Captions as on @nifemidahunsi: Montserrat Black, white on a soft shadow, the word being said on a blue box.
+   Low down, in boxes: a small "SERMON TITLE" label, the title in Montserrat Black, his name under it in Montserrat SemiBold. */
+.phone::after { background: none; }
+.phone .cap { left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: 80cqw; padding: 0;
+  font: 900 calc(4.9cqw * var(--fit, 1))/1.35 var(--f-label); letter-spacing: .01em; color: #fff; text-transform: uppercase;
+  text-shadow: 0 .2cqw .9cqw rgb(13 8 6 / .75); background: none; border-radius: 0; }
+/* his Instagram style: the word being said sits on a blue box */
+.phone .cap em { font-style: normal; color: #fff; text-shadow: none; background: rgb(45 115 225); padding: .3cqw .9cqw; border-radius: .9cqw; }
+.phone .lock { width: 13.9cqw; }
+.phone .name { top: 83.3cqh; bottom: auto; justify-items: center; gap: .4cqh; text-shadow: none; }
+.phone .name::before { content: "SERMON TITLE"; font: 900 1.9cqw/1 var(--f-label); letter-spacing: .08em; color: #fff; background: rgb(38 40 68 / .92); padding: .6cqw 1cqw; border-radius: .7cqw; }
+.phone .name b { font: 900 3.6cqw/1 var(--f-label); text-transform: uppercase; letter-spacing: .06em; color: #fff; background: rgb(38 40 68 / .92); padding: 1.2cqw 1.6cqw; border-radius: 1cqw; }
+.phone .name span { display: inline-block; font: 600 2.7cqw/1 var(--f-label); letter-spacing: .03em; color: #fff; background: rgb(38 40 68 / .92); padding: 1cqw 1.4cqw; border-radius: .9cqw; }
+/* Church laptop: the other caption styles a clip can pick (Captions panel), and the picker itself */
+@font-face { font-family: 'Forge CCI captions'; src: local('ChampionHTF-Welterweight'), local('Champion HTF Welterweight'), url('/app/Champion-HTF-Welterweight.otf') format('opentype'); }  /* the font file is copied in on the laptop, not kept in git (licensed) */
+.phone[data-cs="cci"] .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge CCI captions', var(--f-display); letter-spacing: .03em; text-shadow: none;
+  background: rgb(38 40 68 / .92); padding: 1.7cqw 2.2cqw; border-radius: 1.4cqw; }
+.phone[data-cs="forge"] .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge CCI captions', var(--f-display); letter-spacing: .05em; color: rgb(246 234 216);
+  text-shadow: 0 .3cqw 1.6cqw rgb(13 8 6 / .85); }
+.phone[data-cs="cci"] .cap em, .phone[data-cs="forge"] .cap em { background: none; padding: 0; text-shadow: inherit; }
+.phone[data-cs="cci"] .cap em { color: #fff; }
+.phone[data-cs="forge"] .cap em { color: rgb(242 181 68); }
+.capstyles { display: grid; gap: 8px; margin: 6px 0 10px; }
+.capstyle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid rgb(0 0 0 / .12); border-radius: 10px; cursor: pointer; }
+.capstyle:has(input:checked) { border-color: rgb(45 115 225); box-shadow: 0 0 0 1px rgb(45 115 225); }
+.capstyle input { margin-top: 3px; accent-color: rgb(45 115 225); }
+.capstyle span { display: grid; gap: 2px; }
+.capstyle small { color: var(--muted, #6b6b6b); font-size: 12.5px; }
