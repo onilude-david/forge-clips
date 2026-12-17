@@ -10,6 +10,14 @@ import time
 TICK, WRAP = 90000, 1 << 33                                      # the clock inside the pieces: 90,000 a second, and it starts again after a day
 
 
+BUSY = "YouTube is refusing this laptop for now: it has had many requests from here. Nothing is wrong with the link. Try again in an hour, or use the camera file."
+
+
+def refused(why):
+    """YouTube asks for proof of a person when one place asks too often. It passes by itself."""
+    return bool(re.search(r"not a bot|too many requests|HTTP Error 429", why or "", re.I))
+
+
 def get(url, tries=3):
     import urllib.error
     import urllib.request

@@ -46,7 +46,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common import (CAPTION_AIR, CAPTION_CAP, CAPTION_FONT, CHAR, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE,
-                    SR, W, Faces, Live, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
+                    SR, W, Faces, Live, Lost, Writer, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
 
 FACE = {"tight": 0.150, "medium": 0.105}                         # his face as a share of the frame height
 FACE_Y = {"tight": 0.270, "medium": 0.250, "wide": 0.250}        # where its centre sits
@@ -891,12 +891,12 @@ def cut(folder, name, clip, message, words, draft):
     final = os.path.join(out, name + ("-draft.mp4" if draft else ".mp4"))
     sharp = "unsharp=5:5:0.45:5:5:0," if enlarge > 1.3 else ""
     size = "scale=540:960:flags=area:" if draft else "scale="
-    enc = subprocess.Popen(
+    enc = Writer(
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", sound,
          "-vf", f"{sharp}{size}in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-profile:v", "high",
          "-preset", "ultrafast" if draft else "medium", "-crf", "24" if draft else "17", "-maxrate", "14M", "-bufsize", "28M", "-g", str(fps * 2),
          "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k",
-         "-shortest", "-movflags", "+faststart", tmp], stdin=subprocess.PIPE)
+         "-shortest", "-movflags", "+faststart", tmp], os.path.join(work, name + ".encoder.log"))
     f, gi, began = 0, 0, time.time()
     plan = [{"at": round(s["f0"] / fps, 2), "seconds": round((s["f1"] - s["f0"]) / fps, 2), "size": s["size"]} for s in shots]
     live.say(stage="Cutting", shots=plan, total=round(total / fps, 2), done=0)
@@ -928,7 +928,7 @@ def cut(folder, name, clip, message, words, draft):
                     put(img, pl, W / 2, H * CAPTION_Y + 100)
             last = img
             img = closing(img, f)
-            enc.stdin.write(img.tobytes())
+            enc.write(img.tobytes())
             f += 1
             if live.due():
                 live.picture(img, done=round(f / fps, 2), left=round((time.time() - began) / f * (total - f)),
@@ -936,10 +936,8 @@ def cut(folder, name, clip, message, words, draft):
             if f % (fps * 5) == 0:
                 print(f"\r{name}: {f / fps:.0f} of {total / fps:.0f} s", end="", flush=True)
     for n in range(total + extra - f):
-        enc.stdin.write(closing(last, f + n).tobytes())
-    enc.stdin.close()
-    if enc.wait():
-        die("the final encode failed")
+        enc.write(closing(last, f + n).tobytes())
+    enc.close()
     os.replace(tmp, final)
     print()
     srt(groups, os.path.join(out, name + ".srt"))
@@ -960,6 +958,18 @@ def cut(folder, name, clip, message, words, draft):
     return final
 
 
+def twice(work):
+    """Once more, by itself, when ffmpeg was lost. A full disk stays full, so that is said at once."""
+    try:
+        return work()
+    except Lost as e:
+        if "No space left" in str(e):
+            raise
+        print(f"\n{e}\nTrying once more.", flush=True)
+        time.sleep(5)
+        return work()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("message")
@@ -977,7 +987,7 @@ def main():
     message, words = load(os.path.join(folder, "message.json")), load(os.path.join(folder, "words.json"))
     bad = 0
     for name in [o.clip] if o.clip else clips:
-        cut(folder, name, clips[name], message, words, o.draft)
+        twice(lambda: cut(folder, name, clips[name], message, words, o.draft))      # noqa: B023  called at once
         bad |= subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.py"), o.message, name]).returncode
     sys.exit(bad)
 

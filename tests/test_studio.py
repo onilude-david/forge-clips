@@ -359,6 +359,31 @@ class Studio(unittest.TestCase):
         self.assertEqual((i["w"], i["h"]), (1280, 720))
         self.assertAlmostEqual(i["dur"], 6, delta=0.3)
 
+    def test_a_lost_encoder_says_why_and_the_cut_is_tried_once_more(self):
+        log = os.path.join(BOX, "encoder.log")
+        w = common.Writer(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "64x64", "-i", "-", os.path.join(BOX, "no such folder", "x.mp4")], log)
+        with self.assertRaisesRegex(common.Lost, "No such file"):
+            for _ in range(4000):
+                w.write(bytes(64 * 64 * 3))
+            w.close()
+        w = common.Writer([sys.executable, "-c", "import os,sys; sys.stdin.buffer.read(9); os._exit(3)"], log)
+        with self.assertRaisesRegex(common.Lost, "lack of memory"):
+            for _ in range(4000):
+                w.write(bytes(64 * 64 * 3))
+            w.close()
+        with mock.patch.object(cut.time, "sleep"):
+            go = mock.Mock(side_effect=[common.Lost("gone"), "made"])
+            self.assertEqual(cut.twice(go), "made")
+            full = mock.Mock(side_effect=common.Lost("No space left on device"))
+            self.assertRaises(common.Lost, cut.twice, full)
+            self.assertEqual(full.call_count, 1)
+
+    def test_a_refusal_by_youtube_is_not_blamed_on_the_link(self):
+        no = mock.Mock(stdout="null", stderr="ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot.")
+        with mock.patch.object(desk.subprocess, "run", return_value=no), self.assertRaisesRegex(desk.No, "Nothing is wrong with the link"):
+            desk.look_up("https://www.youtube.com/watch?v=abc")
+        self.assertFalse(desk.stream.refused("Private video. Sign in if you've been granted access"))
+
     def test_a_tape_starts_a_new_part_where_the_stream_jumped(self):
         def film(t):                                             # one packet of a piece, with its time inside
             p = int(t * 90000)

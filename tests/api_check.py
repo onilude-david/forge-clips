@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -19,7 +20,9 @@ from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 BOX = tempfile.mkdtemp(prefix="forge-clips-api-")
-PORT = 4399
+with socket.socket() as door:                                    # a free place of its own, so two checks never answer each other
+    door.bind(("127.0.0.1", 0))
+    PORT = door.getsockname()[1]
 os.environ.update(PORT=str(PORT), FORGE_CLIPS_MESSAGES=os.path.join(BOX, "messages"), FORGE_CLIPS_KEPT=os.path.join(BOX, "kept"),
                   FORGE_CLIPS_BACKUPS=os.path.join(BOX, "backups"), FORGE_CLIPS_SAVED=os.path.join(BOX, "saved"))
 sys.path[:0] = [os.path.join(PROJECT, "studio"), os.path.join(PROJECT, "scripts")]

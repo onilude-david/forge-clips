@@ -10,6 +10,7 @@ import glob
 import os
 import sys
 
+import stream
 from common import MESSAGES, Live, die, load, run, save
 
 
@@ -48,6 +49,8 @@ def main():
             y.download([link])
     except yt_dlp.utils.DownloadError as e:
         why = str(e)
+        if stream.refused(why):
+            die(stream.BUSY)
         if "rivate" in why or "ermission" in why or "sign in" in why.lower():
             die("the link opens only for people with access. Share it with anyone who has the link, or choose the file instead.")
         die("the video could not be fetched. Check the link and the internet, or choose the file instead.\n" + why[-300:])

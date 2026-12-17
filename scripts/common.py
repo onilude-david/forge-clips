@@ -70,6 +70,47 @@ def run(cmd, **kw):
     return r
 
 
+class Lost(SystemExit):
+    """ffmpeg ended before its work was done, as it does when the laptop runs out of memory. Trying again often works."""
+
+    def __init__(self, why):
+        super().__init__(f"STOP: {why}")
+
+
+class Writer:
+    """ffmpeg, fed picture by picture. Keeps what ffmpeg says, so that a stop has a reason."""
+
+    def __init__(self, cmd, log):
+        self.log = log
+        with open(log, "wb") as f:
+            self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=f)
+
+    def lost(self):
+        code = self.p.wait()
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        with open(self.log, encoding="utf-8", errors="replace") as f:
+            said = " / ".join(x.strip() for x in f.read().strip().split("\n")[-3:])
+        return Lost(f"the video could not be written. {said or f'ffmpeg ended by itself ({code}), most likely for lack of memory. Close other programs and try again.'}")
+
+    def write(self, data):
+        try:
+            self.p.stdin.write(data)
+        except OSError:                                          # it is gone; its own words say why
+            raise self.lost() from None
+
+    def close(self):
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        if self.p.wait():
+            raise self.lost()
+        os.remove(self.log)
+
+
 class Damaged(Exception):
     """A file is there but cannot be read, and neither can its spare copy."""
 
@@ -275,6 +316,8 @@ def read_frames(path, start, count, w, h, fps, vf=""):
         buf = p.stdout.read(w * h * 3)
         if len(buf) == w * h * 3:
             last = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+        elif p.wait():                                           # it did not run out, it broke: never go on with a frozen picture
+            raise Lost(f"the recording could not be read to the end: {os.path.basename(path)}")
         if last is None:
             die(f"could not read pictures from {path} at {start:.2f}s")
         yield last

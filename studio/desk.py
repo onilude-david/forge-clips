@@ -366,6 +366,8 @@ def look_up(link):
                            encoding="utf-8", errors="replace", timeout=90)
         if re.search(r"will begin|premieres in|not started", r.stderr or "", re.I):
             raise No("That stream has not started yet. Paste the link again when it is live.")
+        if stream.refused(r.stderr):
+            raise No(stream.BUSY)
         d = json.loads(r.stdout)
     except (ValueError, TypeError, subprocess.TimeoutExpired):
         raise No("That link did not open. Check that anyone with the link can see it and that the internet is on, or choose the file instead.") from None
