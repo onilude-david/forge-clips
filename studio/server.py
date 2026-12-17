@@ -22,7 +22,7 @@ import keep as guard
 from desk import MESSAGES, No, at
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BRAND = os.path.normpath(os.path.join(desk.PROJECT, "..", "..", "design-systems", "the-forge"))
+CHURCH = desk.CHURCH                                             # whose studio this is: its logo, styling and fonts are served under /church/
 PORT = int(os.environ.get("PORT", 4388))
 
 # What the page may ask for. n is the message, k the clip, d everything else it sent.
@@ -144,7 +144,12 @@ class Page(BaseHTTPRequestHandler):
         path, q = unquote(u.path), parse_qs(u.query)
         if path == "/":
             return self.file(os.path.join(HERE, "app"), "index.html")
-        for start, root in (("/app/", os.path.join(HERE, "app")), ("/brand/", BRAND), ("/fonts/", os.path.join(desk.PROJECT, "fonts")), ("/kept/", desk.SETTINGS)):
+        if path.startswith("/church/"):                          # fixed addresses, whatever the files are called in the church folder
+            name = path[len("/church/"):]
+            one = {"studio.css": CHURCH.css, "logo.png": CHURCH.logo, "mark.png": CHURCH.mark, "mark-dark.png": CHURCH.mark_dark,
+                   **{"caption/" + k: v[0] for k, v in CHURCH.styles.items()}}.get(name)
+            return self.file(*os.path.split(one)) if one else self.file(os.path.join(CHURCH.folder, "fonts"), name[len("fonts/"):]) if name.startswith("fonts/") else self.answer(404, {"error": "not found"})
+        for start, root in (("/app/", os.path.join(HERE, "app")), ("/kept/", desk.SETTINGS)):
             if path.startswith(start):
                 return self.file(root, path[len(start):])
         if path == "/api/ping":
@@ -253,5 +258,5 @@ if __name__ == "__main__":
     desk.pick_up()
     threading.Thread(target=desk.worker, daemon=True).start()
     threading.Thread(target=desk.watch_over, daemon=True).start()
-    print(f"Forge clip studio: {page}\nKeep this window open while you work.", flush=True)
+    print(f"{CHURCH.short} clip studio: {page}\nKeep this window open while you work.", flush=True)
     Desk(("127.0.0.1", PORT), Page).serve_forever()

@@ -1,4 +1,4 @@
-/* Forge clip studio. Tokens and fonts come from design-systems/the-forge/web/forge-web.css. */
+/* Forge clip studio. Tokens and fonts come from the church folder (/church/studio.css). */
 :root { --panel: #fff; --tint: #ffe9d8; --mark: #ffd2b0; --muted: #6b574a; --line: rgb(26 15 10 / .13); --line-firm: rgb(26 15 10 / .3); --r: 12px; }
 html { scrollbar-color: #cdbba5 transparent; scroll-padding-top: 0; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -389,7 +389,7 @@ details ul { margin-top: 8px; }
 }
 
 /* The look of the clips from 16 December 2026: smaller captions in Champion, the sermon title with his name under it */
-@font-face { font-family: 'Forge captions'; src: local('ChampionHTF-Welterweight'), local('Champion-HTF-Welterweight'), local('Champion HTF Welterweight'), url('/fonts/Champion-HTF-Welterweight.otf') format('opentype'); }
+@font-face { font-family: 'Forge captions'; src: url('/church/caption/cci'); }      /* the church's own caption font */
 .phone::after { background: linear-gradient(rgb(13 8 6 / .18), transparent 18%, transparent 62%, rgb(13 8 6 / .56)); }
 .phone .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge captions', var(--f-display); letter-spacing: .03em; text-shadow: 0 .3cqw .8cqw rgb(13 8 6 / .75), 0 0 2.4cqw rgb(13 8 6 / .7); top: 56.6cqh; }
 .phone .name { top: 77.6cqh; display: grid; gap: .9cqh; text-shadow: 0 0 1.6cqw rgb(13 8 6 / .8); text-transform: none; }

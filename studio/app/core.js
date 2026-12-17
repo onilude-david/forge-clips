@@ -43,6 +43,8 @@ const SIZE = { tight: 'Close', medium: 'Medium', wide: 'Wide' }, PLACES = ['Inst
 
 /* what is open. S: every message, watched all the time. M: the one that is open, in full. */
 let S = { messages: [], words: [], flyer: null, ai: false }, M = null
+const church = () => S.church?.short || '', lookName = () => (church() ? church() + ' look' : 'Look')   // whose studio this is
+
 const s = {
   page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', live: '0', setup: 'teach',
   opts: { pauses: true, captions: true, headline: true, card: true }, working: null, tool: 'clean', post: 'Instagram', note: false, more: false, many: null, place: null, hour: '18:00', week: 0,
@@ -92,7 +94,7 @@ function phoneFor(c) {                                             // kept betwe
     Object.assign(P, { key, mode, pv: null, k: 0, videos: [], node: document.createElement('div') })
     s.t = 0
     P.node.className = 'phone ' + mode
-    P.node.innerHTML = `<div class="film"></div><img class="pic" src="${esc(c.pic)}" alt=""><div class="over"><img class="lock" src="/brand/assets/logo/forge-lockup-white.png" alt=""><div class="cap"></div><div class="plate"></div><div class="name"></div></div>
+    P.node.innerHTML = `<div class="film"></div><img class="pic" src="${esc(c.pic)}" alt=""><div class="over"><img class="lock" src="/church/logo.png" alt=""><div class="cap"></div><div class="plate"></div><div class="name"></div></div>
       <p class="wait" hidden></p><button class="play" data-a="play" aria-label="Play or pause"><span>${ic('play')}</span></button><input class="prog" type="range" min="0" step="0.05" value="0" aria-label="Place in the clip">`
     if (mode === 'cut') {
       const v = document.createElement('video'); Object.assign(v, { src: c.video, preload: 'metadata', playsInline: true }); P.videos = [v]; $('.film', P.node).append(v)

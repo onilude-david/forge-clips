@@ -1,0 +1,30 @@
+# The church folder
+
+Everything that makes the studio belong to one church sits in one folder, `church/`, beside `studio/`. Swap the folder and the studio
+belongs to another church. Another place can be named with `FORGE_CLIPS_CHURCH`.
+
+| In the folder | What it is |
+|---|---|
+| `church.json` | The church's name, the speaker, words the listener must spell right, the colours, and which font does what |
+| `logo-white.png`, `mark.png` | The logo on a clip, and the small mark in the studio |
+| `fonts/` | Every font file `church.json` names, and the studio's own web fonts |
+| `clip-rules.md` | The rules Claude follows when it chooses and scores moments |
+| `studio.css` | The studio's colours and lettering |
+
+`python scripts/church.py` reads the folder and says what it found, or the first thing that is wrong.
+
+`church.json` also takes `place` (town and country, for the post text), `words` (the studio's first list of names to spell right) and
+`listen` (words this church says often). `clip-rules.md` must keep its section 3, "Choosing": that is the part Claude is given.
+
+**The Forge's folder is not kept by hand.** `python scripts/make_church.py` fills it from `design-systems/the-forge`, so a colour, logo or
+rule is still changed in one place: the design system. The studio makes it by itself when it is missing, and makes it again
+when the design system or a new version of the studio changes what it is made from. It finds the fonts beside the studio or among the
+fonts installed on the computer. `church.json` carries a `made_from` line for this; a folder without that line is kept by hand and is
+never written over. The folder is not in the repository, because two of its fonts are paid.
+
+**Where this stands (17 Dec 2026).** The clip engine reads everything from the folder: colours, fonts and sizes, the logo, the speaker,
+the listener's words and what Claude is told. The same clip cut before and after the move came out the same in every frame. The studio's
+screens take their logo, styling, fonts and the church's name from the folder too, at `/church/...`.
+
+**Still the Forge's own, inside the studio:** the example picture on the look page, the drawing of the three caption styles (their
+box colours and the words "SERMON TITLE" in the preview), the words "he" and "his", and "Yoruba words" on the look page.

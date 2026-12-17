@@ -230,12 +230,12 @@ class Studio(unittest.TestCase):
 
     def test_a_mac_is_told_the_right_things(self):
         code = ("import sys;sys.platform='darwin';sys.path[:0]=[%r,%r];import common,doctor,desk,choose;"
-                "print(common.FONTS[1:],common.os.environ['PATH'].split(common.os.pathsep)[0],doctor.SETUP+doctor.PLUS,desk.saved_to(),choose.mac('T','mp4 mov')[-1],sep='\\n')") % (os.path.join(PROJECT, "studio"), os.path.join(PROJECT, "scripts"))
+                "print(common.COVER_FONT,common.os.environ['PATH'].split(common.os.pathsep)[0],doctor.SETUP+doctor.PLUS,desk.saved_to(),choose.mac('T','mp4 mov')[-1],sep='\\n')") % (os.path.join(PROJECT, "studio"), os.path.join(PROJECT, "scripts"))
         env = {k: v for k, v in os.environ.items() if k != "FORGE_CLIPS_SAVED"}
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         fonts, first, setup, saved, ask = r.stdout.splitlines()
-        self.assertIn("Library/Fonts", fonts)
+        self.assertIn(os.path.join("church", "fonts"), fonts)                  # a font comes from the church folder, on a Mac as on Windows
         self.assertEqual(first, "/opt/homebrew/opt/ffmpeg-full/bin")           # the full ffmpeg before any smaller one
         self.assertEqual(setup, "Run: bash setup.sh --")
         self.assertIn("Movies", saved)

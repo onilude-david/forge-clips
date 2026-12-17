@@ -3,9 +3,9 @@ let late = false                                                   // something 
 function draw() {
   const el = document.activeElement, k = el?.dataset?.k, pos = k && 'selectionStart' in el ? el.selectionStart : null
   const same = $('#app').dataset.page === s.page, tops = ['#page', '.list', '.one', '.words', '.reader', '.panel'].map(q => [q, $(q)?.scrollTop || 0])
-  const wait = every().filter(c => c.state === 'review').length, nav = [['home', 'Home', 'home'], ['clips', 'Clips', 'clips'], ['cal', 'Calendar', 'cal'], ['look', 'Forge look', 'look']], here = { edit: 'clips', read: 'clips' }[s.page] || s.page
-  $('#app').innerHTML = `<nav class="rail" aria-label="Studio"><img src="/brand/assets/logo/forge-mark-char.png" alt="The Forge">${nav.map(([p, t, i]) => `<button data-a="go" data-v="${p}" data-k="n-${p}" ${here === p ? 'aria-current="page"' : ''}>${ic(i)}${t}${p === 'clips' && wait ? `<b aria-label="${wait} to approve">${wait}</b>` : ''}</button>`).join('')}</nav><main id="page">${pages[s.page]()}</main>`
-  $('#app').dataset.page = s.page; late = false
+  const wait = every().filter(c => c.state === 'review').length, nav = [['home', 'Home', 'home'], ['clips', 'Clips', 'clips'], ['cal', 'Calendar', 'cal'], ['look', lookName(), 'look']], here = { edit: 'clips', read: 'clips' }[s.page] || s.page
+  $('#app').innerHTML = `<nav class="rail" aria-label="Studio"><img src="/church/mark-dark.png" alt="${esc(S.church?.name || '')}">${nav.map(([p, t, i]) => `<button data-a="go" data-v="${p}" data-k="n-${p}" ${here === p ? 'aria-current="page"' : ''}>${ic(i)}${t}${p === 'clips' && wait ? `<b aria-label="${wait} to approve">${wait}</b>` : ''}</button>`).join('')}</nav><main id="page">${pages[s.page]()}</main>`
+  $('#app').dataset.page = s.page; late = false; if (church()) document.title = church() + ' clip studio'
   const slot = $('[data-slot]'), c = cur()
   if (slot && c) { const was = P.on, p = phoneFor(c); p.style.cssText = slot.style.cssText; slot.replaceWith(p); if (was && P.on) P.videos.forEach((v, i) => { if (!v.hidden || P.mode === 'cut') v.play().catch(() => {}) }) } else if (P.on) stopPlay()
   if (!same && s.page === 'cal') $('.day.today')?.scrollIntoView({ inline: 'start', block: 'nearest' })
@@ -180,7 +180,7 @@ const acts = {
   many: () => { s.many = s.many ? null : []; draw() }, tick: e => { s.many = s.many.includes(e.id) ? s.many.filter(x => x !== e.id) : [...s.many, e.id]; draw() },
   cutmany: () => { const L = s.many; s.many = null; stopPlay(); return tell(async () => { for (const id of L) await onClip('cut', { draft: true }, id) }, `${L.length} ${L.length === 1 ? 'clip is' : 'clips are'} in the queue. You can leave it working.`) },
   cuttop: () => { s.many = M.clips.filter(c => c.state === 'new').slice(0, 3).map(c => c.id); acts.cutmany() },
-  saveall: () => tell(async () => { for (const c of M.clips) if (c.final && ['approved', 'scheduled'].includes(c.state)) await onClip('save', {}, c.id) }).then(() => say(`Saved in ${S.films || 'Videos'}, in the folder “Forge clips”.`, 'Open the folder', () => ask('reveal'))),
+  saveall: () => tell(async () => { for (const c of M.clips) if (c.final && ['approved', 'scheduled'].includes(c.state)) await onClip('save', {}, c.id) }).then(() => say(`Saved in ${S.films || 'Videos'}, in the folder “${esc(church())} clips”.`, 'Open the folder', () => ask('reveal'))),
   bringback: e => tell(() => onClip('off', { off: false }, e.id)), again: () => tell(() => onClip('again'), 'Sent to the lead again.'),
   no: () => { const id = s.clip, t = cur().title; tell(() => onClip('off', { off: true })).then(() => say(`“${t}” is off the list.`, 'Bring it back', () => tell(() => onClip('off', { off: false }, id)))) },
   approve: () => tell(() => onClip('approve'), cur().final ? 'Approved. Now it can be given a posting day.' : 'Approved. The final is being made.'),
@@ -191,7 +191,7 @@ const acts = {
   week: e => { s.week = +e.v ? s.week + +e.v : 0; draw() }, place: e => { s.place = e.v; draw() },
   put: e => { const [m, k] = s.place.split('/'); tell(() => ask('plan', { message: m, clip: k, day: e.v, hour: s.hour }), `Set for ${dated(e.v)} at ${hour(s.hour)}.`) },
   unplan: () => tell(() => onClip('plan', { day: null }), 'Taken off the calendar. It is still approved.'), posted: () => tell(() => onClip('posted', { posted: true }), 'Marked as posted.'), unposted: () => tell(() => onClip('posted', { posted: false })),
-  save: async () => { try { const r = await onClip('save'); say(`Saved in ${S.films || 'Videos'}, in the folder “Forge clips”, as “${r.file}”.`, 'Open the folder', () => ask('reveal')) } catch (e) { say(e.message) } },
+  save: async () => { try { const r = await onClip('save'); say(`Saved in ${S.films || 'Videos'}, in the folder “${esc(church())} clips”, as “${r.file}”.`, 'Open the folder', () => ask('reveal')) } catch (e) { say(e.message) } },
   copytext: async () => { const c = cur(), p = PLACES.find(x => c.post[x]), t = c.post[s.post] ? s.post : p; try { await navigator.clipboard.writeText(c.post[t]); say(`The ${t} text is copied.`, ...(PLACES.filter(x => x !== t && c.post[x]).length ? ['Copy the next one', () => { s.post = PLACES[(PLACES.indexOf(t) + 1) % 3]; acts.copytext() }] : [])) } catch { say('The text could not be copied. Open Edit, then Post text.') } },
 
   /* editing */

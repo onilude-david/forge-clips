@@ -19,3 +19,6 @@ fonts/
 *.otf
 *.ttf
 kit/
+
+# The church folder is made on the laptop (scripts/make_church.py). It holds paid fonts.
+church/

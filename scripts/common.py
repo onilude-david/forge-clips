@@ -12,46 +12,40 @@ import time
 import cv2
 import numpy as np
 
+import church
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 MESSAGES = os.environ.get("FORGE_CLIPS_MESSAGES") or os.path.join(PROJECT, "messages")         # another folder for the tests
-BRAND = os.path.normpath(os.path.join(PROJECT, "..", "..", "design-systems", "the-forge"))
-LOGO = os.path.join(BRAND, "assets", "logo", "forge-lockup-white.png")
+if not os.environ.get("FORGE_CLIPS_CHURCH"):
+    import make_church                                           # the Forge's own folder is made from its design system, and made again when that changes
+    make_church.keep_up()
+try:
+    CHURCH = church.Church(check=False)                          # whose studio this is: name, speaker, colours, fonts, logo and clip rules
+except church.Wrong as e:
+    sys.exit(f"STOP: {e} See docs/church-folder.md.")
+BRAND, LOGO, RULES = CHURCH.folder, CHURCH.logo, CHURCH.rules
 MAC = sys.platform == "darwin"
 if MAC:                                                          # a program opened by a click does not know where Homebrew and Claude live
     for _p in ("/usr/local/bin", os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/opt/homebrew/opt/ffmpeg-full/bin"):
         if _p not in os.environ.get("PATH", "").split(os.pathsep):
             os.environ["PATH"] = _p + os.pathsep + os.environ.get("PATH", "")
-# Where a font may be: the studio's own "fonts" folder first (for carrying them to another computer), then where the computer keeps them
-FONTS = [os.path.join(PROJECT, "fonts")] + ([os.path.expanduser("~/Library/Fonts"), "/Library/Fonts"] if MAC else [
-    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts"), os.path.join(os.environ.get("WINDIR", ""), "Fonts")])
-
-
-def face(name):
-    """The font file itself. When it is nowhere, the first place it should be, so the health check can name it."""
-    return next((p for p in (os.path.join(d, name) for d in FONTS) if os.path.exists(p)), os.path.join(FONTS[1], name))
-
-
 def own_python(name):
     """The Python of a tool that keeps to itself: the voice tool and the word timer."""
     return os.path.join(os.path.expanduser("~"), ".cache", "video-editor", name, *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
 
 
 # The caption styles a clip can pick in the studio. name: (font, height of a capital in px, space between letters, most words on the screen)
-STYLES = {"nifemi": (face("Montserrat-Black.ttf"), 38, 0.01, 2),             # as on @nifemidahunsi: white, the word being said on a blue box
-          "cci": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3),       # white capitals on a dark rounded box
-          "forge": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3)}     # cream on a soft shadow, the main words in gold
-STYLE = "nifemi"
-WHITE, BOX, BLUE = (255, 255, 255), (38, 40, 68), (45, 115, 225)     # the letters, the dark box and the box on the word being said
-COVER_FONT = face("TuskerGrotesk-5800Super.ttf")
-NAME_FONT = face("Montserrat-SemiBold.ttf")
-INFO_FONT = face("Montserrat-Black.ttf")
+# How each one is drawn is in cut.py: "nifemi" is white with the word being said on a blue box, "cci" white capitals on a dark rounded box,
+# "forge" cream on a soft shadow with the main words in gold.
+STYLES, STYLE = CHURCH.styles, CHURCH.style
+WHITE, BOX, BLUE = (CHURCH.colours[k] for k in ("white", "box", "blue"))    # the letters, the dark box and the box on the word being said
+COVER_FONT, INFO_FONT, NAME_FONT = (CHURCH.fonts[k][0] for k in ("cover", "title", "name"))
 YUNET = os.path.join(HERE, "models", "face_detection_yunet_2023mar.onnx")
 
 W, H = 1080, 1920
 SR = 48000
-# design-systems/the-forge/colors.css
-CREAM, GOLD, CHAR, ORANGE, SMOKE = (246, 234, 216), (242, 181, 68), (26, 15, 10), (255, 126, 40), (13, 8, 6)
+CREAM, GOLD, CHAR, ORANGE, SMOKE = (CHURCH.colours[k] for k in ("cream", "gold", "char", "orange", "smoke"))
 
 
 def here(path, *folder):

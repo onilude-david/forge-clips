@@ -28,13 +28,13 @@ import cut as engine  # noqa: E402
 import doctor  # noqa: E402
 import keep as guard  # noqa: E402
 import stream  # noqa: E402
-from common import MAC, MESSAGES, YUNET, Damaged, Faces, here, light, load, probe, run, save  # noqa: E402
+from common import CHURCH, MAC, MESSAGES, YUNET, Damaged, Faces, here, light, load, probe, run, save  # noqa: E402
 from prep import sentences  # noqa: E402
 from suggest import new_clip, slug, two_lines  # noqa: E402
 
 LEFT = os.path.join(MESSAGES, ".queue.json")                      # the queue as it stands, so a restart loses nothing
 BACKUPS = os.environ.get("FORGE_CLIPS_BACKUPS") or os.path.join(PROJECT, "backups")
-SPEAKER = "Revivalist Oluwanifemi Dahunsi"
+SPEAKER = CHURCH.speaker
 SIZES, PLACES = ("tight", "medium", "wide"), ("Instagram", "TikTok", "YouTube")
 VIDEO = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".m2ts", ".webm")
 LINKS = ("youtube.com", "youtu.be", "drive.google.com")
@@ -87,7 +87,7 @@ def note(name, **change):
 def settings(**change):
     with lock:
         path = os.path.join(SETTINGS, "settings.json")
-        d = {"words": ["Dahunsi", "Oluwanifemi", "Aradagun", "Badagry", "Honeyland", "LASU"], "flyer": None, **read(path, {}), **change}
+        d = {"words": list(CHURCH.words), "flyer": None, **read(path, {}), **change}
         if change:
             write(path, d)
         return d
@@ -323,7 +323,7 @@ def home():
                         "clips": [brief(n, k, c, words) for k, c in clips.items() if not c.get("off")] if words else []})
         s = settings()
         return {"messages": sorted(out, key=lambda m: -(m["added"] or 0)), "words": s["words"], "flyer": "/kept/" + s["flyer"] if s["flyer"] else None,
-                "ai": bool(shutil.which("claude")), "films": "Movies" if MAC else "Videos", "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "low": guard.free(MESSAGES) < doctor.LOW}
+                "ai": bool(shutil.which("claude")), "films": "Movies" if MAC else "Videos", "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "church": {"name": CHURCH.name, "short": CHURCH.short}, "low": guard.free(MESSAGES) < doctor.LOW}
 
 
 seen = {}
@@ -499,7 +499,7 @@ def room_for(name, kind, clip, draft):
     want, have = guard.needs(kind, long, max(i.get("size") or [2160]), draft, i.get("rate") or 0), guard.free(MESSAGES)
     for j in queue:                                              # what is already waiting needs its room too
         want += guard.needs(j["kind"], 60, max(note(j["message"]).get("size") or [2160]), j["draft"]) if j["kind"] == "cut" else 0
-    return None if have > want else f"This needs about {want / 1e9:.1f} GB and the laptop has {have / 1e9:.1f} GB free. Make space in Forge look, then try again."
+    return None if have > want else f"This needs about {want / 1e9:.1f} GB and the laptop has {have / 1e9:.1f} GB free. Make space in {CHURCH.short} look, then try again."
 
 
 def space():
@@ -834,7 +834,7 @@ def rewrite(name, key):
 
 
 def saved_to():
-    return os.environ.get("FORGE_CLIPS_SAVED") or os.path.join(os.path.expanduser("~"), "Movies" if MAC else "Videos", "Forge clips")
+    return os.environ.get("FORGE_CLIPS_SAVED") or os.path.join(os.path.expanduser("~"), "Movies" if MAC else "Videos", f"{CHURCH.short} clips")
 
 
 def save_out(name, key):

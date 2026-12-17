@@ -22,10 +22,9 @@ import wave
 
 import numpy as np
 
-from common import MESSAGES, Live, die, load, out_fps, own_python, probe, run, save
+from common import CHURCH, MESSAGES, Live, die, load, out_fps, own_python, probe, run, save
 
-PROMPT = ("The Forge International, Revivalist Oluwanifemi Dahunsi, Badagry, Aradagun, Holy Ghost, Holy Spirit, "
-          "consecration, Kairos, revival, apostolic, anointing, Ephesians, Corinthians, Jeremiah, Hallelujah, Amen.")
+PROMPT = ", ".join([CHURCH.name, CHURCH.speaker, *CHURCH.listen, "Ephesians", "Corinthians", "Jeremiah", "Hallelujah", "Amen."])   # how the listener should spell things
 WHISPERX = own_python("whisperx-venv")
 
 

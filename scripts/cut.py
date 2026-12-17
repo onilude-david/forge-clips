@@ -45,7 +45,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from common import (BLUE, BOX, CHAR, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE, SR, STYLE, STYLES, W, WHITE,
+from common import (BLUE, BOX, CHAR, CHURCH, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE, SR, STYLE, STYLES, W, WHITE,
                     Faces, Live, Lost, Writer, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
 
 FACE = {"tight": 0.122, "medium": 0.092}                         # his face as a share of the frame height
@@ -576,7 +576,8 @@ def standing_layer(title, name=""):
     img.putalpha(Image.fromarray(np.clip(soft, 0, 190).astype(np.uint8)))
     img.alpha_composite(logo, ((W - logo.width) // 2, 96))
     stack = [boxed("SERMON TITLE", cap_font(INFO_FONT, 15), air=0.08)] if title else []
-    for text, path, cap, air in ((title.upper(), INFO_FONT, 28, 0.06), (name, NAME_FONT, 21 if title else 25, 0.03)):
+    (_, tcap, tair), (_, ncap, nair) = CHURCH.fonts["title"], CHURCH.fonts["name"]
+    for text, path, cap, air in ((title.upper(), INFO_FONT, tcap, tair), (name, NAME_FONT, ncap if title else round(ncap * 1.19), nair)):   # alone, the name stands a little larger
         while text:
             line = boxed(text, cap_font(path, cap), air=air)
             if line.width <= 860 or cap <= 15:
@@ -611,7 +612,7 @@ def cover_picture(frame, lines, path):
     a = np.clip((y - 640) / 1180, 0, 1)
     a = (a * a * (3 - 2 * a) * 242).astype(np.uint8)
     img.alpha_composite(Image.fromarray(np.dstack([np.full((H, W), c, np.uint8) for c in SMOKE] + [np.repeat(a[:, None], W, 1)]), "RGBA"))
-    cap = 210
+    cap = CHURCH.fonts["cover"][1]
     while max(cap_font(COVER_FONT, cap).getlength(t.upper()) for t in lines) > 860:
         cap -= 6
     fnt, step = cap_font(COVER_FONT, cap), int(cap * 1.14)

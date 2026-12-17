@@ -36,15 +36,18 @@ def programs():
 
 def check():
     """[(how bad, what, what is wrong, what to do)]: "must" stops the work, "less" makes it less good, "ok" is fine."""
-    from common import BRAND, COVER_FONT, INFO_FONT, LOGO, MESSAGES, NAME_FONT, STYLES, YUNET
+    try:
+        from common import COVER_FONT, INFO_FONT, LOGO, MESSAGES, NAME_FONT, RULES, STYLES, YUNET
+    except SystemExit as e:                                      # the church folder cannot be read: nothing else can be checked until it can
+        return [("must", "Church folder", str(e).replace("STOP: ", ""), "Put the church folder back beside “studio”, or run the installer again.")]
     out = []
     gone = [pip for mod, pip in MODULES.items() if importlib.util.find_spec(mod) is None]
     out.append(("must", "Python parts", "Missing: " + ", ".join(gone), PIP) if gone else ("ok", "Python parts", "", ""))
     out.append(programs())
     fonts = [os.path.basename(f) for f in dict.fromkeys((*(s[0] for s in STYLES.values()), COVER_FONT, INFO_FONT, NAME_FONT)) if not os.path.exists(f)]
-    out.append(("must", "Forge fonts", "Not found: " + ", ".join(fonts), "Copy them from the Forge design laptop into the folder \u201cfonts\u201d, beside \u201cstudio\u201d.") if fonts else ("ok", "Forge fonts", "", ""))
-    brand = [p for p in (LOGO, YUNET, os.path.join(BRAND, "playbooks", "sermon-clips.md")) if not os.path.exists(p)]
-    out.append(("must", "Forge files", "Missing: " + ", ".join(map(os.path.basename, brand)), "Copy design-systems again, into The Forge folder beside projects.") if brand else ("ok", "Forge files", "", ""))
+    out.append(("must", "Forge fonts", "Not found: " + ", ".join(fonts), "Put them in the folder \u201cfonts\u201d inside the church folder, or run the installer again.") if fonts else ("ok", "Forge fonts", "", ""))
+    brand = [p for p in (LOGO, YUNET, RULES) if not os.path.exists(p)]
+    out.append(("must", "Forge files", "Missing: " + ", ".join(map(os.path.basename, brand)), "Put them back in the church folder, or run the installer again.") if brand else ("ok", "Forge files", "", ""))
     hub = os.path.join(os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
     ears = [m for m in ("small", "medium") if not os.path.isdir(os.path.join(hub, f"models--Systran--faster-whisper-{m}"))]
     out.append(("less", "The listener", f"Not downloaded yet: {' and '.join(ears)}.", "It downloads by itself the first time, so be on the internet then. It is about 2 GB.") if ears else ("ok", "The listener", "", ""))
