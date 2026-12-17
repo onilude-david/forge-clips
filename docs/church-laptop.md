@@ -9,7 +9,7 @@ The studio is a program that lives on the laptop and opens in the browser. It is
 
 | | Mac | Windows |
 |---|---|---|
-| Computer | Apple chip, M1 or newer. Not Intel | Windows 11 |
+| Computer | Apple chip, M1 or newer. An Intel Mac works too, without exact word times | Windows 11 |
 | System | macOS 15 or newer | |
 | Memory | 16 GB | 16 GB |
 | Free space | 40 GB, better 100 GB | 40 GB |
@@ -42,7 +42,8 @@ again, copy its recording, with the same file name, into that message's folder i
 
 ## Setting it up on a Mac, once
 
-1. Open https://brew.sh, copy the line at the top of that page, paste it into **Terminal** and press Return. It asks for the Mac's password.
+1. Apple chip only: open https://brew.sh, copy the line at the top of that page, paste it into **Terminal** and press Return. It asks for the
+   Mac's password. On an Intel Mac skip this step: `setup.sh` fetches its own tools, because Homebrew no longer serves Intel Macs.
 2. In Terminal type `bash ` with a space after it, drag the file `setup.sh` from `projects/forge-clips` into the window, type
    ` --voice --words`, and press Return. It downloads several gigabytes, so use good internet.
 3. Install Claude Code and sign in, for suggested moments and post text. Without it, moments are found by sound only.

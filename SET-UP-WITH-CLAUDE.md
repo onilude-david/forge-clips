@@ -4,7 +4,7 @@ Claude can set the laptop up for you. You do three small things, then paste one 
 
 ## Before you paste
 
-1. **Check the laptop.** A Mac with an Apple chip (M1 or newer) on macOS 15 or newer, or a Windows 11 laptop. 16 GB of memory and at
+1. **Check the laptop.** A Mac on macOS 15 or newer, or a Windows 11 laptop. An Apple chip (M1 or newer) is best; an Intel Mac works too, without exact word times. 16 GB of memory and at
    least 40 GB free. Plug it in and use good internet: it downloads several gigabytes.
 2. **Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from Google Drive.**
    Sign in to Drive with the church's account first; the link opens only for people the church's "The Forge" folder is shared with. Leave
@@ -43,11 +43,13 @@ Rules
   "claude --continue".
 
 Steps
-1. Check the laptop. Mac: Apple chip and macOS 15 or newer. Windows: Windows 11. Both: 16 GB of memory and 40 GB free. If something is
+1. Check the laptop. Mac: macOS 15 or newer, and tell me whether its chip is Apple or Intel (uname -m: arm64 is Apple). Windows: Windows 11. Both: 16 GB of memory and 40 GB free. If something is
    short, tell me before you go on.
 2. Make sure git works.
-   Mac: install Homebrew first. I must do that myself in a Terminal window, because it asks for the Mac's password: give me the line from
-   https://brew.sh and wait until I say it is finished. It brings git with it.
+   Mac with an Apple chip: install Homebrew first. I must do that myself in a Terminal window, because it asks for the Mac's password:
+   give me the line from https://brew.sh and wait until I say it is finished. It brings git with it.
+   Mac with an Intel chip: do NOT install Homebrew, it no longer serves Intel Macs. If "git --version" fails, run xcode-select --install
+   and wait while I press Install in the window that opens. The setup file brings everything else itself.
    Windows: winget install --id Git.Git -e
 3. In my own user folder make "The Forge/projects". Not inside OneDrive, iCloud, Desktop or Documents. If "The Forge/projects/forge-clips"
    is already there, do not download it again: tell me what you found. Otherwise, inside "projects", run these two lines. They leave out
@@ -67,6 +69,7 @@ Steps
        Windows:  powershell -ExecutionPolicy Bypass -File setup.ps1 -Voice -Words
    On Windows, first check that "python --version" prints a version. If it opens the Microsoft Store or prints nothing, run
    winget install --id Python.Python.3.14 -e
+   On an Intel Mac it says that exact word times are left out. That is expected, and "Exact word times" then stays under BETTER.
    The setup file stops after installing Python or ffmpeg and asks to be run again. Do that until it reaches the list "This laptop".
 6. Put right every line marked MUST FIX, and every line marked BETTER if you can. "The listener" is fine to leave: it downloads about
    2 GB by itself the first time a message is read.

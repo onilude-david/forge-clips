@@ -6,6 +6,7 @@ Exits with 1 when something the studio cannot work without is missing. The studi
 """
 import importlib.util
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,8 @@ LOW = 5 * GB                                                     # below this th
 MAC = sys.platform == "darwin"
 SETUP, PLUS = ("Run: bash setup.sh", " --") if MAC else ("Run setup.ps1", " with -")                      # setup.sh --voice, setup.ps1 with -Voice
 PIP = "Run: bash setup.sh" if MAC else "Run: python -m pip install -r requirements.txt"
-FFMPEG = "brew install ffmpeg-full" if MAC else "winget install Gyan.FFmpeg"
+INTEL_MAC = MAC and platform.machine() != "arm64"
+FFMPEG = "bash setup.sh" if INTEL_MAC else "brew install ffmpeg-full" if MAC else "winget install Gyan.FFmpeg"
 MODULES = {"cv2": "opencv-python-headless", "numpy": "numpy", "PIL": "pillow", "faster_whisper": "faster-whisper"}
 
 
@@ -49,7 +51,7 @@ def check():
     from cut import VOICE
     out.append(("ok", "Voice tool", "", "") if all(map(os.path.exists, VOICE)) else ("less", "Voice tool", "Not on this laptop, so the instruments stay as loud as they were recorded.", f"{SETUP}{PLUS}{'voice' if MAC else 'Voice'}."))
     from prep import WHISPERX
-    out.append(("ok", "Exact word times", "", "") if os.path.exists(WHISPERX) else ("less", "Exact word times", "Not on this laptop, so captions can come a little early or late.", f"{SETUP}{PLUS}{'words' if MAC else 'Words'}."))
+    out.append(("ok", "Exact word times", "", "") if os.path.exists(WHISPERX) else ("less", "Exact word times", "Not on this laptop, so captions can come a little early or late.", "It is not made for Intel Macs any more. Nothing to do." if INTEL_MAC else f"{SETUP}{PLUS}{'words' if MAC else 'Words'}."))
     out.append(("ok", "Claude", "", "") if shutil.which("claude") else ("less", "Claude", "Not set up, so moments are found by sound only and there is no post text.", "Install Claude Code and sign in, then open the studio again."))
     out.append(("ok", "Links", "", "") if importlib.util.find_spec("yt_dlp") else ("less", "Links", "YouTube and Drive links will not open. Camera files still work.", PIP if MAC else "Run: python -m pip install -U yt-dlp"))
     place = MESSAGES if os.path.isdir(MESSAGES) else os.path.dirname(MESSAGES)
