@@ -57,11 +57,11 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -Voice -Words
 
 ## Bringing in a new version
 
-The code is kept at https://github.com/onilude-david/forge-clips, which is private. The folder copied from the design laptop already
+The code is kept at https://github.com/onilude-david/forge-clips, which is public. The folder copied from the design laptop already
 knows that address. Close the studio, run `git pull` inside `forge-clips`, and open the studio again.
 
-- Let the church laptop in with a read-only deploy key for this one repository. Do not sign in there with a personal GitHub account:
-  that opens every repository it has.
+- The church laptop needs no account or key to get it. Do not sign in there with a personal GitHub account: that opens every repository it has.
+- Anything sent to GitHub can be read by anyone, and that includes the words of every message in `messages/`.
 - Recordings, finished videos, the fonts and `design-systems` are not in it. They still travel by USB.
 - Work on a message on one laptop only, or the two sets of choices will clash.
 
