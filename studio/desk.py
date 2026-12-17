@@ -103,7 +103,10 @@ def low_line(info):
 
 
 def mark(clip, *more):
-    return hashlib.sha1(json.dumps([clip.get(k) for k in CONTENT + more], sort_keys=True).encode()).hexdigest()[:12]
+    got = [clip.get(k) for k in CONTENT + more]
+    if clip.get("caption_style") not in (None, "nifemi"):         # another caption style needs a new cut; clips already cut stay as they are
+        got.append(clip["caption_style"])
+    return hashlib.sha1(json.dumps(got, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def settle(c, words):
@@ -170,6 +173,8 @@ def edit(name, key, change):
                 c[k] = [[whole([i], last)[0], z] for i, z in v if z in SIZES]
             elif k in ("captions", "card"):
                 c[k] = bool(v)
+            elif k == "caption_style":
+                c[k] = v if v in engine.STYLES else engine.STYLE
             elif k == "headline":
                 c[k] = text(v, 40)
                 c["cover"] = {"at": (c.get("cover") or {}).get("at", c["ranges"][0][0]), "title": two_lines(c[k] or " ".join(c.get("title", key).split()[:5]))}
@@ -265,10 +270,11 @@ def view(name, key, words=None, info=None):
         return next((w["i"] for w in spoken if w["s"] >= t - 0.05), spoken[-1]["i"])
     return {**brief(name, key, c, words), **{k: c.get(k) for k in ("parts", "drop", "gold", "keep_pauses", "whole", "checked", "corrections", "captions", "headline", "scripture",
                                                                  "card", "crowd", "cover", "points", "why", "care", "maybe", "doubts", "post", "back", "posted")},
+            "caption_style": engine.style_of(c),
             "auto": not c["shots"], "secs": round(pieces[-1]["f1"] / fps, 2), "time": [[w["i"], round(w["s"], 2), round(w["e"], 2)] for w in spoken],
             "pieces": [[round(p["at"], 3), round(p["until"], 3), round(p["f0"] / fps, 3)] for p in pieces],
             "shots": [{"at": round(s["f0"] / fps, 2), "secs": round((s["f1"] - s["f0"]) / fps, 2), "size": s["size"], "word": word_at(s["f0"] / fps)} for s in shots],
-            "caps": [[round(g["s"], 2), round(g["e"], 2), [[w["text"], w["gold"]] for w in g["words"]]] for g in engine.group_captions(spoken, c)]}
+            "caps": [[round(g["s"], 2), round(g["e"], 2), [[w["text"], w["gold"], round(w["s"], 2)] for w in g["words"]]] for g in engine.group_captions(spoken, c)]}
 
 
 def add_clip(name, a, b):

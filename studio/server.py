@@ -144,7 +144,7 @@ class Page(BaseHTTPRequestHandler):
         path, q = unquote(u.path), parse_qs(u.query)
         if path == "/":
             return self.file(os.path.join(HERE, "app"), "index.html")
-        for start, root in (("/app/", os.path.join(HERE, "app")), ("/brand/", BRAND), ("/kept/", desk.SETTINGS)):
+        for start, root in (("/app/", os.path.join(HERE, "app")), ("/brand/", BRAND), ("/fonts/", os.path.join(desk.PROJECT, "fonts")), ("/kept/", desk.SETTINGS)):
             if path.startswith(start):
                 return self.file(root, path[len(start):])
         if path == "/api/ping":

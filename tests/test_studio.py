@@ -427,7 +427,23 @@ class Studio(unittest.TestCase):
         self.assertLessEqual(cut.draw_captions(g)[0]["img"].shape[1] - 88, 800)
         blank, full = cut.standing_layer("", ""), cut.standing_layer("A long sermon title that would run off the side of a phone", "Revivalist Oluwanifemi Dahunsi")
         self.assertGreater(abs(full.astype(int) - blank).max(), 100)
+        self.assertEqual(abs(full[1600:].astype(int) - blank[1600:]).max(), 0)                                  # Instagram's own words and buttons go there
         self.assertEqual(abs(full[1440:1600, :100].astype(int) - blank[1440:1600, :100]).max() // 3, 0)         # 1 or 2 of 255 is only rounding
+
+    def test_each_caption_style(self):
+        said = [{"i": i, "w": w, "s": i * 0.3, "e": i * 0.3 + 0.25} for i, w in enumerate("he is able to keep you".split())]
+        for style, most, pictures in (("nifemi", 2, 2), ("cci", 3, 1), ("forge", 3, 1)):
+            groups = cut.draw_captions(cut.group_captions(said, {"caption_style": style}), style)
+            self.assertEqual([w["text"] for g in groups for w in g["words"]], "HE IS ABLE TO KEEP YOU".split())
+            self.assertEqual(max(len(g["words"]) for g in groups), most)
+            self.assertEqual(max(len(g["imgs"]) for g in groups), pictures)
+        self.assertEqual(cut.style_of({"caption_style": "gone"}), cut.STYLE)
+        c = dict(desk.view(self.n, self.key))
+        same = desk.mark({**c, "caption_style": "nifemi"})
+        self.assertEqual(desk.mark({**c, "caption_style": None}), same)                                         # clips cut before there was a choice stay as they are
+        self.assertNotEqual(desk.mark({**c, "caption_style": "cci"}), same)
+        desk.edit(self.n, self.key, {"caption_style": "cci"})
+        self.assertEqual(desk.view(self.n, self.key)["caption_style"], "cci")
 
 
 if __name__ == "__main__":

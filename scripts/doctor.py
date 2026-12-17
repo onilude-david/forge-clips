@@ -36,12 +36,12 @@ def programs():
 
 def check():
     """[(how bad, what, what is wrong, what to do)]: "must" stops the work, "less" makes it less good, "ok" is fine."""
-    from common import BRAND, CAPTION_FONT, COVER_FONT, INFO_FONT, LOGO, MESSAGES, NAME_FONT, YUNET
+    from common import BRAND, COVER_FONT, INFO_FONT, LOGO, MESSAGES, NAME_FONT, STYLES, YUNET
     out = []
     gone = [pip for mod, pip in MODULES.items() if importlib.util.find_spec(mod) is None]
     out.append(("must", "Python parts", "Missing: " + ", ".join(gone), PIP) if gone else ("ok", "Python parts", "", ""))
     out.append(programs())
-    fonts = [os.path.basename(f) for f in dict.fromkeys((CAPTION_FONT, COVER_FONT, INFO_FONT, NAME_FONT)) if not os.path.exists(f)]
+    fonts = [os.path.basename(f) for f in dict.fromkeys((*(s[0] for s in STYLES.values()), COVER_FONT, INFO_FONT, NAME_FONT)) if not os.path.exists(f)]
     out.append(("must", "Forge fonts", "Not found: " + ", ".join(fonts), "Copy them from the Forge design laptop into the folder \u201cfonts\u201d, beside \u201cstudio\u201d.") if fonts else ("ok", "Forge fonts", "", ""))
     brand = [p for p in (LOGO, YUNET, os.path.join(BRAND, "playbooks", "sermon-clips.md")) if not os.path.exists(p)]
     out.append(("must", "Forge files", "Missing: " + ", ".join(map(os.path.basename, brand)), "Copy design-systems again, into The Forge folder beside projects.") if brand else ("ok", "Forge files", "", ""))
