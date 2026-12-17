@@ -16,4 +16,6 @@ backups/
 
 # The Forge fonts, so the folder carries them to another computer. They are not for the repo.
 fonts/
+*.otf
+*.ttf
 kit/

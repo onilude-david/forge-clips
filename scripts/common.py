@@ -37,13 +37,12 @@ def own_python(name):
     return os.path.join(os.path.expanduser("~"), ".cache", "video-editor", name, *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
 
 
-# The caption faces, all from the design system: (file, height of a capital in px, space between letters)
-CAPTIONS = {"champion": ("Champion-HTF-Welterweight.otf", 56, 0.05), "montserrat": ("Montserrat-ExtraBold.ttf", 39, 0.01), "tusker": ("TuskerGrotesk-5800Super.ttf", 50, 0.04),
-            "nifemi": ("Montserrat-Black.ttf", 38, 0.01)}         # church laptop: as on @nifemidahunsi, white with a blue box on the word being said
-# Church laptop, 17 December 2026: his own Instagram caption style (was "champion").
-CAPTION_STYLE = os.environ.get("FORGE_CLIPS_CAPTIONS", "nifemi")
-WHITE, BOX, BLUE = (255, 255, 255), (38, 40, 68), (45, 115, 225)                     # caption letters, and the dark rounded box behind them
-CAPTION_FONT, CAPTION_CAP, CAPTION_AIR = (face(CAPTIONS[CAPTION_STYLE][0]), *CAPTIONS[CAPTION_STYLE][1:])
+# The caption styles a clip can pick in the studio. name: (font, height of a capital in px, space between letters, most words on the screen)
+STYLES = {"nifemi": (face("Montserrat-Black.ttf"), 38, 0.01, 2),             # as on @nifemidahunsi: white, the word being said on a blue box
+          "cci": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3),       # white capitals on a dark rounded box
+          "forge": (face("Champion-HTF-Welterweight.otf"), 56, 0.05, 3)}     # cream on a soft shadow, the main words in gold
+STYLE = "nifemi"
+WHITE, BOX, BLUE = (255, 255, 255), (38, 40, 68), (45, 115, 225)     # the letters, the dark box and the box on the word being said
 COVER_FONT = face("TuskerGrotesk-5800Super.ttf")
 NAME_FONT = face("Montserrat-SemiBold.ttf")
 INFO_FONT = face("Montserrat-Black.ttf")
