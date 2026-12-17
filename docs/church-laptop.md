@@ -19,7 +19,7 @@ studio reads it from there.
 
 ## The easiest way: the installer
 
-Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive and unpack it. Double-click
+Download [Forge church laptop.zip](https://drive.google.com/file/d/11SPuoqTFQtKQnU9po_BvJ7QE0tukGK9e/view) from the church's Google Drive and unpack it. Double-click
 **Install on Windows** or **Install on a Mac**. It brings the programs, the studio and the Forge's church folder, and puts "Forge clip studio" on the
 Desktop. It is safe to open again: it carries on from where it stopped, and it brings the newest studio. If a Mac refuses to open it, open
 Terminal, type `bash` and a space, drag the file in and press Enter. The installers are kept in `install/`; `python install/make_kit.py`
@@ -28,7 +28,7 @@ packs the zip again on the design laptop.
 ## Or let Claude do it
 
 [SET-UP-WITH-CLAUDE.md](../SET-UP-WITH-CLAUDE.md) holds one prompt to paste into Claude on the church laptop. It needs
-[Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive, under 1 MB. It starts the studio empty, without the old messages.
+[Forge church laptop.zip](https://drive.google.com/file/d/11SPuoqTFQtKQnU9po_BvJ7QE0tukGK9e/view) from the church's Google Drive, under 1 MB. It starts the studio empty, without the old messages.
 The rest of this page is the same work by hand, and what to do every Sunday.
 
 ## Or copy the folder

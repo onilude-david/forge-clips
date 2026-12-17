@@ -9,7 +9,7 @@ Use this page when the installer stops and you want Claude to put it right.
 
 1. **Check the laptop.** A Mac on macOS 15 or newer, or a Windows 11 laptop. An Apple chip (M1 or newer) is best; an Intel Mac works too, without exact word times. 16 GB of memory and at
    least 40 GB free. Plug it in and use good internet: it downloads several gigabytes.
-2. **Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from Google Drive.**
+2. **Download [Forge church laptop.zip](https://drive.google.com/file/d/11SPuoqTFQtKQnU9po_BvJ7QE0tukGK9e/view) from Google Drive.**
    Sign in to Drive with the church's account first; the link opens only for people the church's "The Forge" folder is shared with. Leave
    the zip in the Downloads folder and do not unpack it. It is under 1 MB and holds the installers and the Forge's church folder: its logo, colours, fonts and clip rules.
 3. **Install Claude Code and sign in.** It needs a paid Claude plan; the free one does not include it.
@@ -64,7 +64,7 @@ Steps
        The Forge/projects/forge-clips/church/church.json
        The Forge/projects/forge-clips/church/fonts/Montserrat-Black.ttf
    If the zip is not there, stop and ask me to download it in my browser, signed in with the church's Google account, from
-   https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view
+   https://drive.google.com/file/d/11SPuoqTFQtKQnU9po_BvJ7QE0tukGK9e/view
    If a Mac has already unpacked it, use the unpacked "church" folder in Downloads instead.
 5. Read docs/church-laptop.md in forge-clips. Then run the setup file from the forge-clips folder. It takes a while and is safe to run
    again.
