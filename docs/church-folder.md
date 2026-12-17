@@ -26,5 +26,10 @@ never written over. The folder is not in the repository, because two of its font
 the listener's words and what Claude is told. The same clip cut before and after the move came out the same in every frame. The studio's
 screens take their logo, styling, fonts and the church's name from the folder too, at `/church/...`.
 
+**A new church starts from `church-starter/`.** A copy of the studio with no `church/` folder and no Forge design system copies the
+starter to `church/` the first time it opens, and from then on that folder is the church's own. It has a placeholder logo, plain colours,
+general clip rules and open-licence fonts (Montserrat and Archivo). Change `church.json`, swap the three pictures, and put your own fonts
+in `fonts/`.
+
 **Still the Forge's own, inside the studio:** the example picture on the look page, the drawing of the three caption styles (their
 box colours and the words "SERMON TITLE" in the preview), the words "he" and "his", and "Yoruba words" on the look page.

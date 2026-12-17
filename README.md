@@ -89,6 +89,7 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/voice.py` | his voice apart from the instruments (Demucs, in its own environment) |
 | `scripts/doctor.py` | is this laptop ready, and what to do about each gap |
 | `SET-UP-WITH-CLAUDE.md` | one prompt that sets up the church laptop |
+| `church-starter/` | what a new church begins from: placeholder logo, plain colours, open fonts ([the church folder](docs/church-folder.md)) |
 | `install/` | the double-click installers for Windows and Mac, and what packs them into the zip |
 | `kit/` | the small zip that prompt needs: fonts, logos, clip rules. Not in the repo |
 | `setup.ps1`, `setup.sh`, `requirements.txt` | sets up another laptop: Windows, Mac |

@@ -1,0 +1,64 @@
+{
+  "name": "Your Church",
+  "short": "Church",
+  "speaker": "Pastor’s name",
+  "place": "",
+  "words": [],
+  "listen": [],
+  "colours": {
+    "cream": "#f4f2ec",
+    "gold": "#e9b949",
+    "char": "#17191c",
+    "orange": "#2bb3a3",
+    "smoke": "#0c0d0f",
+    "white": "#ffffff",
+    "box": "#262844",
+    "blue": "#2d73e1"
+  },
+  "fonts": {
+    "cover": {
+      "file": "Montserrat-Black.ttf",
+      "cap": 150
+    },
+    "title": {
+      "file": "Montserrat-Black.ttf",
+      "cap": 28,
+      "air": 0.06
+    },
+    "name": {
+      "file": "Montserrat-SemiBold.ttf",
+      "cap": 21,
+      "air": 0.03
+    }
+  },
+  "captions": {
+    "style": "nifemi",
+    "styles": {
+      "nifemi": {
+        "file": "Montserrat-Black.ttf",
+        "cap": 38,
+        "air": 0.01,
+        "words": 2
+      },
+      "cci": {
+        "file": "Montserrat-Black.ttf",
+        "cap": 46,
+        "air": 0.03,
+        "words": 3
+      },
+      "forge": {
+        "file": "Montserrat-Black.ttf",
+        "cap": 46,
+        "air": 0.03,
+        "words": 3
+      }
+    }
+  },
+  "files": {
+    "logo": "logo-white.png",
+    "mark": "mark.png",
+    "mark_dark": "mark-dark.png",
+    "rules": "clip-rules.md",
+    "css": "studio.css"
+  }
+}

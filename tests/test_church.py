@@ -164,6 +164,40 @@ class Making(unittest.TestCase):
         Church(self.out)
 
 
+class Starter(unittest.TestCase):
+    """A fresh copy of the studio starts from a whole folder that names no church, and it becomes that copy's own."""
+
+    def test_the_starter_is_whole_and_names_nobody(self):
+        c = Church(os.path.join(PROJECT, "church-starter"))
+        self.assertEqual(set(c.styles), {"nifemi", "cci", "forge"})           # every style the studio lets a clip pick
+        said = ""
+        for name in ("church.json", "clip-rules.md", "studio.css"):
+            with open(os.path.join(c.folder, name), encoding="utf-8") as f:
+                said += f.read()
+        for word in ("Forge International", "Dahunsi", "Badagry", "Champion", "Tusker", "yellowtail"):
+            self.assertNotIn(word, said)
+        with open(c.rules, encoding="utf-8") as f:
+            self.assertIn("four gates", f.read().split("\n## 3.")[1].split("\n## 4.")[0])   # the part Claude is given
+
+    def test_a_fresh_copy_begins_from_it_and_keeps_its_own_changes(self):
+        import church
+        box = tempfile.mkdtemp(prefix="church-start-")
+        self.addCleanup(shutil.rmtree, box, True)
+        shutil.copytree(os.path.join(PROJECT, "church-starter"), os.path.join(box, "church-starter"))
+        env = {k: v for k, v in os.environ.items() if k != "FORGE_CLIPS_CHURCH"}
+        with mock.patch.object(church, "PROJECT", box), mock.patch.dict(os.environ, env, clear=True):
+            church.start()
+            self.assertEqual(Church().name, "Your Church")
+            path = os.path.join(box, "church", "church.json")
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            d["name"] = "Grace Chapel"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            church.start()                                       # it is theirs now: never put back
+            self.assertEqual(Church().name, "Grace Chapel")
+
+
 class Screens(Folder):
     """The studio's pages take their logo, styling, fonts and name from the folder, at addresses that do not depend on its file names."""
 

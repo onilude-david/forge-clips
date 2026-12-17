@@ -20,6 +20,7 @@ MESSAGES = os.environ.get("FORGE_CLIPS_MESSAGES") or os.path.join(PROJECT, "mess
 if not os.environ.get("FORGE_CLIPS_CHURCH"):
     import make_church                                           # the Forge's own folder is made from its design system, and made again when that changes
     make_church.keep_up()
+    church.start()                                               # no design system here: begin from the starter folder
 try:
     CHURCH = church.Church(check=False)                          # whose studio this is: name, speaker, colours, fonts, logo and clip rules
 except church.Wrong as e:

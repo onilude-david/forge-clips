@@ -15,10 +15,14 @@ backups/
 ._*
 
 # The Forge fonts, so the folder carries them to another computer. They are not for the repo.
-fonts/
+/fonts/
 *.otf
 *.ttf
 kit/
 
 # The church folder is made on the laptop (scripts/make_church.py). It holds paid fonts.
 church/
+
+# The starter folder for a new church carries only open-licence fonts, with their licences.
+!church-starter/fonts/*.ttf
+!church-starter/fonts/*.otf

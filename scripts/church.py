@@ -8,6 +8,7 @@ church.json says what is what; the files it names sit beside it. See docs/church
 import json
 import os
 import re
+import shutil
 import sys
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,13 @@ class Wrong(Exception):
 
 def where(folder=None):
     return os.path.abspath(folder or os.environ.get("FORGE_CLIPS_CHURCH") or os.path.join(PROJECT, "church"))
+
+
+def start():
+    """A fresh copy of the studio belongs to no church yet: give it the starter folder, for the church to make its own."""
+    starter = os.path.join(PROJECT, "church-starter")
+    if not os.environ.get("FORGE_CLIPS_CHURCH") and not os.path.exists(os.path.join(where(), "church.json")) and os.path.isdir(starter):
+        shutil.copytree(starter, where(), dirs_exist_ok=True)
 
 
 class Church:
