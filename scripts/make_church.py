@@ -39,8 +39,10 @@ def places():
 def sources():
     """[(the file to copy, or None when it is nowhere, its place in the folder)]"""
     out = [(os.path.join(BRAND, src), name) for src, name in FILES.values()]
-    web = os.path.join(BRAND, "web", "fonts")
-    out += [(os.path.join(web, n), "fonts/" + n) for n in (sorted(os.listdir(web)) if os.path.isdir(web) else [])]
+    sheet = os.path.join(BRAND, FILES["css"][0])                 # only the web fonts the studio's styling asks for: the design system holds others
+    if os.path.isfile(sheet):
+        with open(sheet, encoding="utf-8") as f:
+            out += [(os.path.join(BRAND, "web", "fonts", n), "fonts/" + n) for n in sorted(set(re.findall(r'url\("fonts/([^"]+)"\)', f.read())))]
     for n in sorted({f["file"] for f in (*CHURCH["fonts"].values(), *CHURCH["captions"]["styles"].values())}):
         out.append((next((p for p in (os.path.join(d, n) for d in places()) if os.path.isfile(p)), None), "fonts/" + n))
     return out + [(os.path.join(BRAND, "colors.css"), "")]

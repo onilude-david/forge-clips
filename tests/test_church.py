@@ -107,7 +107,10 @@ class Making(unittest.TestCase):
         for src, _ in make_church.FILES.values():
             os.makedirs(os.path.dirname(os.path.join(brand, src)), exist_ok=True)
             with open(os.path.join(brand, src), "w") as f:
-                f.write('@import url("../colors.css");\nbody {}' if src.endswith(".css") else "x")
+                f.write('@import url("../colors.css");\n@font-face { src: url("fonts/used.woff2"); }' if src.endswith(".css") else "x")
+        os.makedirs(os.path.join(brand, "web", "fonts"))
+        for n in ("used.woff2", "the-website-only.woff2"):
+            open(os.path.join(brand, "web", "fonts", n), "w").close()
         with open(os.path.join(brand, "colors.css"), "w") as f:
             f.write(":root { --forge-orange: #ff7e28; --gold: #f2b544; --cream: #f6ead8; --char: #1a0f0a; --smoke: #0d0806; }")
         os.makedirs(self.own), os.makedirs(self.system)
@@ -156,7 +159,7 @@ class Making(unittest.TestCase):
         self.m.keep_up()
         c = Church(self.out, check=False)                        # the folder is made all the same, so the studio can say what is missing
         have = sorted(os.listdir(os.path.join(self.out, "fonts")))
-        self.assertEqual(have, self.fonts[1:])
+        self.assertEqual(have, sorted(self.fonts[1:] + ["used.woff2"]))       # and only the web font the styling asks for
         named = {os.path.basename(v[0]) for v in (*c.fonts.values(), *c.styles.values()) if not os.path.exists(v[0])}
         self.assertEqual(named, {self.fonts[0]})
         self.put(self.own, self.fonts[:1])                       # it arrives later: the folder takes it in
