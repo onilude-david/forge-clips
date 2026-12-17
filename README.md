@@ -88,6 +88,8 @@ measured straight away: **FIX** must be put right, **LOOK** needs a person to de
 | `scripts/suggest.py` | suggests moments, flags misheard words, writes post text |
 | `scripts/voice.py` | his voice apart from the instruments (Demucs, in its own environment) |
 | `scripts/doctor.py` | is this laptop ready, and what to do about each gap |
+| `SET-UP-WITH-CLAUDE.md` | one prompt that sets up the church laptop |
+| `kit/` | the small zip that prompt needs: fonts, logos, clip rules. Not in the repo |
 | `setup.ps1`, `setup.sh`, `requirements.txt` | sets up another laptop: Windows, Mac |
 | `fonts/` | the Forge fonts, carried with the folder; not in the repo |
 | `tests/` | what the studio promises, tested |

@@ -17,10 +17,16 @@ The studio is a program that lives on the laptop and opens in the browser. It is
 Keep it plugged in and open while it works. A camera file of a full service is often 20 to 40 GB: leave it on its own drive, the
 studio reads it from there.
 
-## Copy the folder
+## The easy way: let Claude do it
 
-The studio needs two folders from the design laptop, about 5 GB, in this shape. Put them on a USB drive, then in the user's own
-folder on the church laptop:
+[SET-UP-WITH-CLAUDE.md](../SET-UP-WITH-CLAUDE.md) holds one prompt to paste into Claude on the church laptop. It needs
+`Forge church laptop.zip` from the design laptop, under 1 MB. It starts the studio empty, without the old messages.
+The rest of this page is the same work by hand, and what to do every Sunday.
+
+## Or copy the folder
+
+This brings the old messages too. The studio needs two folders from the design laptop, about 5 GB, in this shape. Put them on a USB
+drive, then in the user's own folder on the church laptop:
 
 ```
 The Forge/
@@ -62,7 +68,8 @@ knows that address. Close the studio, run `git pull` inside `forge-clips`, and o
 
 - The church laptop needs no account or key to get it. Do not sign in there with a personal GitHub account: that opens every repository it has.
 - Anything sent to GitHub can be read by anyone, and that includes the words of every message in `messages/`.
-- Recordings, finished videos, the fonts and `design-systems` are not in it. They still travel by USB.
+- Recordings, finished videos, the fonts and `design-systems` are not in it. The fonts and the design files the studio opens are in
+  `kit/Forge church laptop.zip` on the design laptop.
 - Work on a message on one laptop only, or the two sets of choices will clash.
 
 ## Every Sunday
