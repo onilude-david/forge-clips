@@ -57,21 +57,35 @@ def fingerprint():
     return h.hexdigest()[:24]
 
 
+def values():
+    """Changes when the Forge's own values at the top of this file change, as a new version of the studio can bring."""
+    return hashlib.sha256(json.dumps(CHURCH, sort_keys=True).encode()).hexdigest()[:24]
+
+
 def keep_up():
     """Make the Forge's folder when it is not there, and again when what it is made from has changed (a new version of the studio, a new
-    colour in the design system). A folder this did not make has no "made_from": it is another church's, or kept by hand, and is left alone."""
-    if not os.path.isfile(os.path.join(BRAND, "colors.css")):
-        return
-    path = os.path.join(OUT, "church.json")
+    colour in the design system). A folder this did not make has no "made_from": it is another church's, or kept by hand, and is left alone.
+    A laptop that was given the finished folder and has no design system (the church laptop) still takes new values from a new version."""
+    path, d = os.path.join(OUT, "church.json"), None
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as f:
-                made = json.load(f).get("made_from")
+                d = json.load(f)
+            made = d.get("made_from")
         except (OSError, ValueError, AttributeError):
             return
-        if not made or made == fingerprint():
+        if not made:
             return
-    main(say=False)
+    if not os.path.isfile(os.path.join(BRAND, "colors.css")):
+        if d and d.get("made_values") != values():               # the files stay; the names, sizes and words follow the new version
+            new = json.loads(json.dumps(CHURCH))
+            new["colours"] = {**d.get("colours", {}), **CHURCH["colours"]}
+            new.update(made_from=d["made_from"], made_values=values())
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(new, f, indent=2, ensure_ascii=False)
+        return
+    if d is None or d["made_from"] != fingerprint():
+        main(say=False)
 
 
 def main(say=True):
@@ -94,6 +108,7 @@ def main(say=True):
             sheet = g.read()
         with open(os.path.join(OUT, "studio.css"), "w", encoding="utf-8", newline="\n") as g:  # one file: the folder must stand by itself
             g.write(re.sub(r'@import\s+(url\()?["\']?\.\./colors\.css["\']?\)?;', lambda m: colours, sheet))
+    d["made_values"] = values()
     d["made_from"] = fingerprint()                               # made by make_church.py, so it may be made again; take this line out to keep the folder by hand
     with open(os.path.join(OUT, "church.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, indent=2, ensure_ascii=False)

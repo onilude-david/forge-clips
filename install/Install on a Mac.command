@@ -8,7 +8,7 @@ stop() { printf '\nSTOP: %s\n\nPress any key to close. ' "$1"; read -r -n 1; exi
 
 printf '\nThe Forge clip studio\n\n'
 [ "$(uname -s)" = Darwin ] || stop 'This one is for a Mac. On Windows, open "Install on Windows.cmd".'
-[ -d "$here/The Forge/projects/forge-clips/fonts" ] || stop 'The "The Forge" folder is not beside this file. Unpack the whole zip first, then open this from the unpacked folder.'
+[ -f "$here/church/church.json" ] || stop 'The "church" folder is not beside this file. Unpack the whole zip first, then open this from the unpacked folder.'
 free=$(df -g "$root" | awk 'NR==2 {print $4}')
 [ "$free" -ge 40 ] || [ "$root" != "$HOME" ] || [ -e "$repo" ] || stop "Only $free GB is free. The studio needs 40 GB. Make room, then open this again."
 
@@ -33,7 +33,7 @@ else
   git clone --sparse https://github.com/onilude-david/forge-clips.git "$repo" || stop 'The studio did not download. Check the internet, then open this again.'
   git -C "$repo" sparse-checkout set docs scripts studio tests      # the design laptop's old messages are left out
 fi
-cp -R "$here/The Forge/." "$root/The Forge/"                     # the fonts, logos and clip rules
+mkdir -p "$repo/church" && cp -R "$here/church/." "$repo/church/"   # the church folder: logo, colours, fonts and clip rules
 
 printf '\n3 of 4  The parts that read and cut the video. This is the long one: several gigabytes.\n'
 bash "$repo/setup.sh" --voice --words || stop 'That stopped before the end. Read the line above, put it right, then open this again: it carries on from where it was.'

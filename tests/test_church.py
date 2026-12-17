@@ -164,6 +164,30 @@ class Making(unittest.TestCase):
         Church(self.out)
 
 
+    def test_a_laptop_given_only_the_folder_still_takes_a_new_version(self):
+        """The church laptop: the finished folder from the zip, and no design system to make it from."""
+        self.put(self.own, self.fonts)
+        self.m.keep_up()
+        shutil.rmtree(self.m.BRAND)
+        path = os.path.join(self.out, "church.json")
+        stamp = os.path.getmtime(path)
+        self.m.keep_up()                                         # nothing new: nothing is written
+        self.assertEqual(os.path.getmtime(path), stamp)
+        self.m.CHURCH["captions"]["styles"]["nifemi"]["cap"] = 44
+        self.m.CHURCH["speaker"] = "Revivalist O. Dahunsi"
+        self.m.keep_up()
+        c = Church(self.out)                                     # whole: the logo, rules, styling and fonts are still there
+        self.assertEqual((c.styles["nifemi"][1], c.speaker, c.colours["gold"]), (44, "Revivalist O. Dahunsi", (242, 181, 68)))
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        del d["made_from"]                                       # and one kept by hand is still left alone
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        self.m.CHURCH["captions"]["styles"]["nifemi"]["cap"] = 50
+        self.m.keep_up()
+        self.assertEqual(Church(self.out).styles["nifemi"][1], 44)
+
+
 class Starter(unittest.TestCase):
     """A fresh copy of the studio starts from a whole folder that names no church, and it becomes that copy's own."""
 

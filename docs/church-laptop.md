@@ -20,7 +20,7 @@ studio reads it from there.
 ## The easiest way: the installer
 
 Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive and unpack it. Double-click
-**Install on Windows** or **Install on a Mac**. It brings the programs, the studio and the Forge files, and puts "Forge clip studio" on the
+**Install on Windows** or **Install on a Mac**. It brings the programs, the studio and the Forge's church folder, and puts "Forge clip studio" on the
 Desktop. It is safe to open again: it carries on from where it stopped, and it brings the newest studio. If a Mac refuses to open it, open
 Terminal, type `bash` and a space, drag the file in and press Enter. The installers are kept in `install/`; `python install/make_kit.py`
 packs the zip again on the design laptop.
@@ -43,7 +43,7 @@ The Forge/
     └── forge-clips/
 ```
 
-The Forge fonts travel inside `forge-clips/fonts`, so there is nothing to install for them.
+The studio makes its `church/` folder from these the first time it opens, so there is nothing to install for the fonts.
 
 Messages already in the studio come along and their finished clips play. Their recordings do not come along. To work on an old message
 again, copy its recording, with the same file name, into that message's folder inside `messages`.
@@ -77,7 +77,7 @@ knows that address. Close the studio, run `git pull` inside `forge-clips`, and o
 
 - The church laptop needs no account or key to get it. Do not sign in there with a personal GitHub account: that opens every repository it has.
 - Anything sent to GitHub can be read by anyone, and that includes the words of every message in `messages/`.
-- Recordings, finished videos, the fonts and `design-systems` are not in it. The fonts and the design files the studio opens are in
+- Recordings, finished videos and the Forge's `church/` folder (logo, colours, fonts, clip rules) are not in it. The church folder is in
   `kit/Forge church laptop.zip` on the design laptop.
 - Work on a message on one laptop only, or the two sets of choices will clash.
 

@@ -11,7 +11,7 @@ Use this page when the installer stops and you want Claude to put it right.
    least 40 GB free. Plug it in and use good internet: it downloads several gigabytes.
 2. **Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from Google Drive.**
    Sign in to Drive with the church's account first; the link opens only for people the church's "The Forge" folder is shared with. Leave
-   the zip in the Downloads folder and do not unpack it. It is under 1 MB and holds the Forge fonts, logos and clip rules.
+   the zip in the Downloads folder and do not unpack it. It is under 1 MB and holds the installers and the Forge's church folder: its logo, colours, fonts and clip rules.
 3. **Install Claude Code and sign in.** It needs a paid Claude plan; the free one does not include it.
 
    On a Mac, in **Terminal**:
@@ -59,13 +59,13 @@ Steps
    the design laptop's old messages, whose videos are not on GitHub:
        git clone --sparse https://github.com/onilude-david/forge-clips.git
        git -C forge-clips sparse-checkout set docs scripts studio tests
-4. Find "Forge church laptop.zip" in my Downloads folder and unpack it into my user folder, so that its "The Forge" folder joins the one
-   that is there. Afterwards both of these must exist:
-       The Forge/design-systems/the-forge/playbooks/sermon-clips.md
-       The Forge/projects/forge-clips/fonts/Montserrat-Black.ttf
+4. Find "Forge church laptop.zip" in my Downloads folder, unpack it, and copy its "church" folder into forge-clips. Afterwards both of
+   these must exist:
+       The Forge/projects/forge-clips/church/church.json
+       The Forge/projects/forge-clips/church/fonts/Montserrat-Black.ttf
    If the zip is not there, stop and ask me to download it in my browser, signed in with the church's Google account, from
    https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view
-   If a Mac has already unpacked it, use the unpacked "The Forge" folder in Downloads instead.
+   If a Mac has already unpacked it, use the unpacked "church" folder in Downloads instead.
 5. Read docs/church-laptop.md in forge-clips. Then run the setup file from the forge-clips folder. It takes a while and is safe to run
    again.
        Mac:      bash setup.sh --voice --words

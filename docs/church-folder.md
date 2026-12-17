@@ -20,7 +20,8 @@ belongs to another church. Another place can be named with `FORGE_CLIPS_CHURCH`.
 rule is still changed in one place: the design system. The studio makes it by itself when it is missing, and makes it again
 when the design system or a new version of the studio changes what it is made from. It finds the fonts beside the studio or among the
 fonts installed on the computer. `church.json` carries a `made_from` line for this; a folder without that line is kept by hand and is
-never written over. The folder is not in the repository, because two of its fonts are paid.
+never written over. The church laptop gets the finished folder from the zip and has no design system: there, a new version of the
+studio still brings new names, sizes and words into `church.json`, and the pictures and fonts stay as the zip gave them. The folder is not in the repository, because two of its fonts are paid.
 
 **Where this stands (17 Dec 2026).** The clip engine reads everything from the folder: colours, fonts and sizes, the logo, the speaker,
 the listener's words and what Claude is told. The same clip cut before and after the move came out the same in every frame. The studio's

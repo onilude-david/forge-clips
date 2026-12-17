@@ -11,7 +11,7 @@ function Read-Path {                                               # a program i
 function Works($name) { try { & $name $(if ($name -eq 'ffmpeg') { '-version' } else { '--version' }) *> $null; $LASTEXITCODE -eq 0 } catch { $false } }
 
 Write-Host "`nThe Forge clip studio`n"
-if (-not (Test-Path (Join-Path $PSScriptRoot 'The Forge\projects\forge-clips\fonts'))) { Stop-Here 'The "The Forge" folder is not beside this file. Unpack the whole zip first, then open "Install on Windows.cmd" from the unpacked folder.' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'church\church.json'))) { Stop-Here 'The "church" folder is not beside this file. Unpack the whole zip first, then open "Install on Windows.cmd" from the unpacked folder.' }
 if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-Here 'This laptop is not on Windows 11.' }
 if (-not (Has winget)) { Stop-Here 'This laptop has no "winget". Open the Microsoft Store, update "App Installer", then open this again.' }
 $free = [math]::Floor((Get-PSDrive ($Root.Substring(0, 1))).Free / 1GB)
@@ -34,7 +34,7 @@ if (Test-Path (Join-Path $repo '.git')) {
     if ($LASTEXITCODE -ne 0) { Stop-Here 'The studio did not download. Check the internet, then open this again.' }
     git -C $repo sparse-checkout set docs scripts studio tests
 }
-Copy-Item (Join-Path $PSScriptRoot 'The Forge') $Root -Recurse -Force                         # the fonts, logos and clip rules
+Copy-Item (Join-Path $PSScriptRoot 'church') $repo -Recurse -Force                            # the church folder: logo, colours, fonts and clip rules
 
 Write-Host "`n3 of 4  The parts that read and cut the video. This is the long one: several gigabytes."
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'setup.ps1') -Voice -Words

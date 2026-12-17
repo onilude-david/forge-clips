@@ -1,12 +1,14 @@
-"""Packs "kit/Forge church laptop.zip": the two installers, and the Forge files GitHub does not hold (fonts, logos, clip rules).
-Run it on the design laptop, from anywhere:  python install/make_kit.py   Then put the zip on the church's Google Drive."""
+"""Packs "kit/Forge church laptop.zip": the two installers and the Forge's church folder (logo, colours, fonts and clip rules, which
+GitHub does not hold). Run it on the design laptop, from anywhere:  python install/make_kit.py   Then put the zip on the church's Drive."""
 import os
+import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-FORGE = os.path.dirname(os.path.dirname(PROJECT))                # the "The Forge" workspace
-BRAND = os.path.join(FORGE, "design-systems", "the-forge")
+sys.path.insert(0, os.path.join(PROJECT, "scripts"))
+import make_church  # noqa: E402
+
 READ = """The Forge clip studio
 
 1. Unpack this whole zip first (Windows: right-click, Extract All).
@@ -21,12 +23,11 @@ If it stops, read the line that starts with STOP, put that right and open it aga
 
 
 def files():
-    for name in ("colors.css", "web/forge-web.css", "playbooks/sermon-clips.md", "assets/logo/forge-lockup-white.png", "assets/logo/forge-mark-char.png",
-                 "assets/logo/forge-mark-orange.png"):
-        yield os.path.join(BRAND, name), "The Forge/design-systems/the-forge/" + name
-    for folder, to in ((os.path.join(BRAND, "web", "fonts"), "The Forge/design-systems/the-forge/web/fonts/"), (os.path.join(PROJECT, "fonts"), "The Forge/projects/forge-clips/fonts/")):
-        for name in sorted(os.listdir(folder)):
-            yield os.path.join(folder, name), to + name
+    make_church.main(say=False)                                  # the folder as the design system has it today
+    for root, _, names in os.walk(make_church.OUT):
+        for name in sorted(names):
+            path = os.path.join(root, name)
+            yield path, "church/" + os.path.relpath(path, make_church.OUT).replace(os.sep, "/")
     for name in ("Install on Windows.cmd", "install.ps1", "Install on a Mac.command"):
         yield os.path.join(HERE, name), name
 
