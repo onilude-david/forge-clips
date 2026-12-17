@@ -20,7 +20,7 @@ studio reads it from there.
 ## The easy way: let Claude do it
 
 [SET-UP-WITH-CLAUDE.md](../SET-UP-WITH-CLAUDE.md) holds one prompt to paste into Claude on the church laptop. It needs
-`Forge church laptop.zip` from the design laptop, under 1 MB. It starts the studio empty, without the old messages.
+[Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive, under 1 MB. It starts the studio empty, without the old messages.
 The rest of this page is the same work by hand, and what to do every Sunday.
 
 ## Or copy the folder
