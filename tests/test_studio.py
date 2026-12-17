@@ -384,6 +384,23 @@ class Studio(unittest.TestCase):
             desk.look_up("https://www.youtube.com/watch?v=abc")
         self.assertFalse(desk.stream.refused("Private video. Sign in if you've been granted access"))
 
+    def test_the_natural_look_keeps_every_colours_own_shade(self):
+        skin, wall = (150, 96, 66), (214, 52, 44)                # red, green, blue
+        frame = np.zeros((200, 200, 3), np.uint8)
+        frame[:100], frame[100:] = skin[::-1], wall[::-1]
+        frame[:, :20] = 8
+        f = mock.Mock(w=200, h=200, sees=lambda t: True, at=lambda t: (110, 50, 60))
+        with mock.patch.object(cut, "read_frames", return_value=[frame]):
+            table, about = cut.grade_table([{"mp4": "x", "src": 0}], {"x": f})
+        self.assertEqual(about["look"], "natural")
+        for was in (skin, wall):
+            now = cut.grade(np.full((4, 4, 3), was[::-1], np.uint8), table)[0, 0][::-1].astype(float)
+            hue, colour = (lambda c: (c[1] - c[2]) / (c[0] - c[2])), (lambda c: (max(c) - min(c)) / max(c))
+            self.assertAlmostEqual(hue(now), hue(was), delta=0.04)
+            self.assertLess(colour(now), colour(was) * 1.06)
+        lit = cut.relight(np.full((4, 4, 3), skin[::-1], np.uint8), 1.3)[0, 0][::-1].astype(float)
+        self.assertAlmostEqual(lit[0] / lit[1], skin[0] / skin[1], delta=0.04)
+
     def test_a_tape_starts_a_new_part_where_the_stream_jumped(self):
         def film(t):                                             # one packet of a piece, with its time inside
             p = int(t * 90000)

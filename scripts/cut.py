@@ -48,13 +48,13 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from common import (CAPTION_AIR, CAPTION_CAP, CAPTION_FONT, CHAR, COVER_FONT, CREAM, GOLD, H, INFO_FONT, LOGO, MESSAGES, NAME_FONT, ORANGE, SMOKE,
                     SR, W, Faces, Live, Lost, Writer, die, here, light, load, mezz, out_fps, own_python, probe, read_frames, run, save)
 
-FACE = {"tight": 0.150, "medium": 0.105}                         # his face as a share of the frame height
+FACE = {"tight": 0.122, "medium": 0.092}                         # his face as a share of the frame height
 FACE_Y = {"tight": 0.270, "medium": 0.250, "wide": 0.250}        # where its centre sits
 LOGO_END = 0.112                                                 # where the logo stops, as a share of the height
-ORDER = ["tight", "medium", "tight", "wide", "medium", "tight", "medium", "wide"]
-HOLDS = [3.2, 4.6, 3.6, 5.4, 4.0]                                # how long a shot aims to last
-SHORTEST, LONGEST, BLINK = 1.6, 7.0, 0.8
-MAX_GAP, PAD_IN, PAD_OUT = 0.70, 0.12, 0.22                      # a pause over MAX_GAP is shortened to PAD_OUT + PAD_IN
+ORDER = ["medium", "tight", "medium", "wide"]
+HOLDS = [6.5, 5.0, 7.5, 6.0]                                     # how long a shot aims to last
+SHORTEST, LONGEST, BLINK = 3.0, 10.0, 0.8
+MAX_GAP, PAD_IN, PAD_OUT = 1.15, 0.20, 0.45                      # a pause over MAX_GAP is shortened to PAD_OUT + PAD_IN
 CAPTION_Y = 0.58                                                 # centre of the caption
 TAIL, CARD = 0.45, 3.4                            # seconds
 RUN, CLOSE = 1.4, 1.3                                            # after his last word: the picture carries on, then the Forge logo
@@ -233,8 +233,7 @@ def aim(shots, pieces, faces, clip, fps, most=1.1):
         s["enlarge"] = round(H / ch, 2)
         s["face"] = round(face / ch, 3)
         enlarge = max(enlarge, H / ch)
-        push = np.linspace(1.0, 0.965, len(cx)) if n % 2 == 0 else np.linspace(0.975, 1.0, len(cx))
-        h = np.clip(ch * push, small * 0.965, full)
+        h = np.full(len(cx), np.clip(ch, small, full))           # no slow zoom: a person holding a camera does not creep in on every shot
         cw = h * W / H
         x = np.clip(ease_follow(cx, ch * W / H, fps), cw / 2, f.w - cw / 2)
         sits = max(FACE_Y[s["size"]], LOGO_END + 0.92 * face / ch)   # the hair stays clear of the logo
@@ -255,9 +254,12 @@ def full_size(faces, info):
 
 
 # ---------- the colour ----------
-def grade_table(pieces, faces, soft=0.0):
-    """Levels, contrast and colour set from this footage, as one lookup table: true blacks, clean highlights, skin left alone.
-    A soft recording is graded lightly: contrast on a face the phone has smoothed makes it look painted."""
+DEPTH, COLOUR = 1.06, 0.90                                       # the grade: a little deeper, a little less colour than the phone gives
+
+
+def grade_table(pieces, faces):
+    """The natural look, as one lookup table: true blacks and the depth his skin really has. Only brightness is touched, so every colour keeps its
+    own shade. Contrast and colour pushed onto a face the phone has smoothed make it look painted, or made by a computer."""
     grabs, skins = [], []
     for p in pieces[:: max(1, len(pieces) // 8)]:
         f = faces[p["mp4"]]
@@ -270,36 +272,18 @@ def grade_table(pieces, faces, soft=0.0):
                     skins.append(np.median(box.reshape(-1, 3), 0))
     px = np.concatenate(grabs).astype(np.float32)[:, ::-1] / 255
     luma = px @ np.array([.2126, .7152, .0722], np.float32)
-    lo, hi = np.percentile(luma, [1.5, 99.5])
-    lo, hi = min(lo, 0.13), max(hi, 0.72)
     skin = np.median(skins, 0)[::-1] if skins else None
-    lit = float(skin @ np.array([.2126, .7152, .0722]) / 255) if skin is not None else float(np.median(luma))
-    lit = float(np.clip((lit - lo) / (hi - lo), 0.05, 0.9))      # the light is set on his face, not on the room
-    gamma = float(np.clip(np.log(np.clip(lit, 0.36, 0.46)) / np.log(lit), 0.70, 1.03))      # lift a dark face; never darken one
+    black = min(float(np.percentile(luma, 1.5)), 0.13) * 0.7
     g = (np.arange(128, dtype=np.float32) * 2 + 0.5) / 255
     b, gr, r = np.meshgrid(g, g, g, indexing="ij")
     rgb = np.stack([r, gr, b], -1).reshape(-1, 3)
-    x = np.clip((rgb - lo) / (hi - lo), 0, 1) ** gamma
-    x = x * 0.83 + (x * x * (3 - 2 * x)) * 0.17                  # a soft S for depth: more than this shows up every blotch a phone leaves on skin
-    y = (x @ np.array([.2126, .7152, .0722], np.float32))[:, None]
-    top, low = x.max(1, keepdims=True), x.min(1, keepdims=True)
-    sat = (top - low) / (top + 1e-4)
-    r_, g_, b_ = x[:, :1], x[:, 1:2], x[:, 2:]
-    ease = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))                              # noqa: E731  no hard edge anywhere: one shows as patches on the banner
-    warm = ease(r_ - np.maximum(g_, b_), 0.0, 0.08)
-    turn = (g_ - b_) / (np.maximum(r_, g_) - b_ + 1e-3)
-    red = warm * ease(sat, 0.55, 0.85) * (1 - ease(turn, 0.05, 0.40))
-    skin_ = warm * ease(sat, 0.2, 0.4) * ease(turn, 0.10, 0.40) * (1 - ease(turn, 0.60, 0.85))                             # red over green over blue, not a pure orange
-    yellow = ease(g_ - b_, 0.0, 0.06) * ease(turn, 0.60, 0.90)                                                            # warm lamps on white: eyes, teeth, the lettering
-    x = y + (x - y) * (1.01 - 0.12 * red - 0.22 * skin_ - 0.45 * yellow)
-    x = np.clip(x * (1 - 0.10 * red), 0, 1)
-    if soft:
-        x = x * (1 - 0.52 * soft) + rgb * 0.52 * soft            # nearer to what the camera saw
-        y = (x @ np.array([.2126, .7152, .0722], np.float32))[:, None]
-        x = np.clip(y + (x - y) * (1 - 0.12 * soft), 0, 1)
-    table = np.round(x[:, ::-1] * 255).astype(np.uint8)          # looked up by blue, green, red; gives blue, green, red
-    return table, {"black": round(float(lo), 3), "white": round(float(hi), 3), "gamma": round(gamma, 2),
-               "skin_g_to_r": round(float(skin[1] / max(1, skin[0])), 2) if skin is not None else None}
+    was = (rgb @ np.array([.2126, .7152, .0722], np.float32))[:, None]
+    y = np.clip((was - black) / (1 - black), 0, 1) ** DEPTH
+    x = y + (rgb * y / np.maximum(was, 1e-3) - y) * COLOUR
+    top = x.max(1, keepdims=True)
+    x = np.where(top > 1, y + (x - y) * (1 - y) / np.maximum(top - y, 1e-3), x)                # too strong for the screen: paler, never another colour
+    table = np.round(np.clip(x, 0, 1)[:, ::-1] * 255).astype(np.uint8)                         # looked up by blue, green, red; gives blue, green, red
+    return table, {"look": "natural", "black": round(black, 3), "skin_g_to_r": round(float(skin[1] / max(1, skin[0])), 2) if skin is not None else None}
 
 
 def grade(img, table):
@@ -312,7 +296,7 @@ def grade(img, table):
     return out
 
 
-BRIGHT, DIM = 152, 143                                           # where his face may sit after the grade, 0 to 255
+BRIGHT, DIM = 158, 122                                           # where his face may sit after the grade, 0 to 255
 
 
 def even_light(pieces, faces, table):
@@ -346,9 +330,7 @@ def relight(img, bend):
         return img
     v = np.maximum(np.arange(256, dtype=np.float32), 1) / 255
     scale = cv2.LUT(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), np.round(np.minimum(v ** (bend - 1), 1.6) * 128).astype(np.uint8))
-    plain = cv2.multiply(img, cv2.merge([scale, scale, scale]), scale=1 / 128)              # brightness only
-    rich = cv2.LUT(img, np.round(255 * v ** bend).astype(np.uint8))                         # each colour on its own: deeper, as skin is in less light
-    return cv2.addWeighted(plain, 0.5, rich, 0.5, 0)
+    return cv2.multiply(img, cv2.merge([scale, scale, scale]), scale=1 / 128)               # brightness only: bending each colour turned his lips red
 
 
 def softness(source, pieces, faces, folder):
@@ -391,8 +373,8 @@ GRAIN = []
 
 
 def texture(img, soft, n):
-    """A crisp recording gets a touch of detail. A soft one gets none: its edges were drawn by the phone, and sharpening them makes him look
-    cut out and painted. They are eased a little instead, and fine film grain goes over all of it."""
+    """Nothing is ever sharpened: that is what makes a person look cut out and painted. A soft recording has edges the phone drew, so those are
+    eased a little. Fine film grain goes over all of it."""
     if not GRAIN:
         rng = np.random.default_rng(1)
         for _ in range(7):
@@ -403,7 +385,7 @@ def texture(img, soft, n):
     fine = np.clip(luma - cv2.GaussianBlur(luma, (0, 0), 1.6), -14, 14)
     dx, dy = n * 37 % 64, n * 23 % 64
     weight = cv2.LUT(y[..., 0], (np.float32(0.30) + 2.4 * (v := np.arange(256, dtype=np.float32) / 255) * (1 - v)).astype(np.float32))     # least on white and black
-    out = luma + fine * (0.25 - 0.65 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft)
+    out = luma + fine * (-0.36 * soft) + GRAIN[n % 7][dy:dy + H, dx:dx + W] * weight * (0.8 + 1.1 * soft)
     y[..., 0] = np.clip(out + 0.5, 0, 255).astype(np.uint8)
     return cv2.cvtColor(y, cv2.COLOR_YCrCb2BGR)
 
@@ -833,7 +815,7 @@ def cut(folder, name, clip, message, words, draft):
     crop, enlarge = aim(shots, pieces, big, clip, fps, closest(soft))
     crop /= next(iter(big.values())).k
     live.say(stage="Setting the colour from this footage")
-    table, colour = grade_table(pieces, faces, soft)
+    table, colour = grade_table(pieces, faces)
     pieces[-1]["secs"] = pieces[-1]["f1"] / fps
     bends = even_light(pieces, faces, table)
     colour["evened"] = [round(float(bends.min()), 2), round(float(bends.max()), 2)]
@@ -889,11 +871,10 @@ def cut(folder, name, clip, message, words, draft):
     cover_f = min(total - 1, round(when(cover["at"], "cover") * fps) + 3) if cover else None
     tmp = os.path.join(work, name + ".part.mp4")
     final = os.path.join(out, name + ("-draft.mp4" if draft else ".mp4"))
-    sharp = "unsharp=5:5:0.45:5:5:0," if enlarge > 1.3 else ""
     size = "scale=540:960:flags=area:" if draft else "scale="
     enc = Writer(
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", sound,
-         "-vf", f"{sharp}{size}in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-profile:v", "high",
+         "-vf", f"{size}in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-profile:v", "high",
          "-preset", "ultrafast" if draft else "medium", "-crf", "24" if draft else "17", "-maxrate", "14M", "-bufsize", "28M", "-g", str(fps * 2),
          "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k",
          "-shortest", "-movflags", "+faststart", tmp], os.path.join(work, name + ".encoder.log"))
