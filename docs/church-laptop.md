@@ -17,7 +17,15 @@ The studio is a program that lives on the laptop and opens in the browser. It is
 Keep it plugged in and open while it works. A camera file of a full service is often 20 to 40 GB: leave it on its own drive, the
 studio reads it from there.
 
-## The easy way: let Claude do it
+## The easiest way: the installer
+
+Download [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive and unpack it. Double-click
+**Install on Windows** or **Install on a Mac**. It brings the programs, the studio and the Forge files, and puts "Forge clip studio" on the
+Desktop. It is safe to open again: it carries on from where it stopped, and it brings the newest studio. If a Mac refuses to open it, open
+Terminal, type `bash` and a space, drag the file in and press Enter. The installers are kept in `install/`; `python install/make_kit.py`
+packs the zip again on the design laptop.
+
+## Or let Claude do it
 
 [SET-UP-WITH-CLAUDE.md](../SET-UP-WITH-CLAUDE.md) holds one prompt to paste into Claude on the church laptop. It needs
 [Forge church laptop.zip](https://drive.google.com/file/d/15EqgjK7yLc0oGiTQIJq9_D2ikjja0DhY/view) from the church's Google Drive, under 1 MB. It starts the studio empty, without the old messages.

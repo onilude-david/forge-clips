@@ -2,6 +2,9 @@
 
 Claude can set the laptop up for you. You do three small things, then paste one prompt.
 
+There is also an installer that needs no prompt: unpack the zip below and double-click **Install on Windows** or **Install on a Mac**.
+Use this page when the installer stops and you want Claude to put it right.
+
 ## Before you paste
 
 1. **Check the laptop.** A Mac on macOS 15 or newer, or a Windows 11 laptop. An Apple chip (M1 or newer) is best; an Intel Mac works too, without exact word times. 16 GB of memory and at
