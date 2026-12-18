@@ -17,7 +17,7 @@ FILES = {"logo": ("assets/logo/forge-lockup-white.png", "logo-white.png"), "mark
          "rules": ("playbooks/sermon-clips.md", "clip-rules.md"), "css": ("web/forge-web.css", "studio.css")}
 CHURCH = {
     "name": "The Forge International", "short": "Forge", "speaker": "Revivalist Oluwanifemi Dahunsi",
-    "place": "Badagry, Nigeria", "words": ["Dahunsi", "Oluwanifemi", "Aradagun", "Badagry", "Honeyland", "LASU"],
+    "place": "Badagry, Nigeria", "services": {"0": "Sunday Service, 9 AM", "3": "Midweek Service, 6 PM"}, "words": ["Dahunsi", "Oluwanifemi", "Aradagun", "Badagry", "Honeyland", "LASU"],
     "listen": ["Badagry", "Aradagun", "Holy Ghost", "Holy Spirit", "consecration", "Kairos", "revival", "apostolic", "anointing"],
     "colours": {"white": "#ffffff", "box": "#262844", "blue": "#2d73e1"},      # the caption box colours are the clips' own; the rest come from colors.css
     "fonts": {"cover": {"file": "TuskerGrotesk-5800Super.ttf", "cap": 210}, "title": {"file": "Montserrat-Black.ttf", "cap": 28, "air": 0.06},

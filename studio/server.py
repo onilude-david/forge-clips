@@ -32,6 +32,8 @@ ASK = {
     "add": lambda d: {"name": desk.add_message(d)},
     "words": lambda d: desk.settings(words=[w for w in dict.fromkeys(" ".join(str(x).split())[:40] for x in d["words"]) if w][:200]) and None,
     "flyer": lambda d: desk.set_flyer(),
+    "church": lambda d: desk.set_church(d),
+    "logo": lambda d: desk.set_logo(),
     "space": lambda d: desk.make_space(),
     "reveal": lambda d: guard.open_folder(desk.saved_to()) if os.path.isdir(desk.saved_to()) else None,
 }

@@ -14,6 +14,7 @@ import sys
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLOURS = ("cream", "gold", "char", "orange", "smoke", "white", "box", "blue")
 ROLES = ("cover", "title", "name")                               # the lettering that is not a caption
+OWN = {"name": "the church’s name", "short": "the short name", "speaker": "who preaches most", "place": "the town"}   # the words a church writes for itself
 
 
 class Wrong(Exception):
@@ -53,6 +54,8 @@ class Church:
         self.place = " ".join(str(d.get("place", "")).split())   # town and country, for the post text
         self.words = [str(w) for w in d.get("words", [])]        # the studio's first list of names to spell right; the team adds to it
         self.listen = [str(w) for w in d.get("listen", [])]      # words this church says often, so the listener expects them
+        days = d.get("services") if isinstance(d.get("services"), dict) else {}
+        self.services = {k: " ".join(str(v).split())[:60] for k, v in days.items() if k in list("0123456") and str(v).strip()}   # shown on the calendar; 0 is Sunday
         self.colours = {k: self._rgb(k, need(need(d, "colours", dict), k, str, "colours")) for k in COLOURS}
         fonts = need(d, "fonts", dict)
         self.fonts = {r: self._font(need(fonts, r, dict, "fonts"), f"fonts, {r}") for r in ROLES}
@@ -64,6 +67,14 @@ class Church:
         files = need(d, "files", dict)
         self.logo, self.mark, self.rules, self.css = (self._file(need(files, k, str, "files")) for k in ("logo", "mark", "rules", "css"))
         self.mark_dark = self._file(files["mark_dark"]) if isinstance(files.get("mark_dark"), str) and files["mark_dark"] else self.mark   # for a light ground
+        self.hex = {k: d["colours"][k].lower() for k in COLOURS}   # the colours as written, for the studio's pages
+        self.starter = d.get("starter") is True                  # nobody has made it their own yet
+        self.made = "made_from" in d                             # filled from a design system: changed there, not in the studio
+        self.stamp = int(os.path.getmtime(path))
+
+    def again(self):
+        """Read the folder again after a change, so everything that holds this church sees it."""
+        self.__init__(self.folder, self.check)
 
     def _rgb(self, key, text):
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
@@ -84,6 +95,47 @@ class Church:
             raise Wrong(f"{where} needs a “file” and a “cap” (the height of a capital, 8 to 400).")
         out = (self._file(os.path.join("fonts", d["file"])), cap, air)
         return out + (int(d.get("words", 3)),) if words else out
+
+
+def change(folder=None, logo=None, colours=None, **words):
+    """The studio changes a church’s own words, colours or logo. Nothing is kept unless the folder still reads whole afterwards."""
+    folder = where(folder)
+    path = os.path.join(folder, "church.json")
+    with open(path, encoding="utf-8") as f:
+        was = f.read()
+    d = json.loads(was)
+    if "made_from" in d:
+        raise Wrong("This look comes from a design system. Change it there.")
+    for k, v in words.items():
+        if k not in OWN:
+            raise Wrong(f"“{k}” is not changed here.")
+        v = " ".join(str(v or "").split())[:80]
+        if not v and k != "place":
+            raise Wrong(f"Write {OWN[k]}.")
+        d[k] = v
+    for k, v in (colours or {}).items():
+        if k not in COLOURS or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
+            raise Wrong("A colour must look like #2d73e1.")
+        d["colours"][k] = v.lower()
+    new = None
+    if logo:
+        ext = os.path.splitext(logo)[1].lower()
+        if ext not in (".png", ".webp"):
+            raise Wrong("Use a PNG or WebP logo with a clear background.")
+        new = os.path.join(folder, "logo-own" + ext)
+        shutil.copyfile(logo, new + ".new")
+        d["files"]["logo"] = os.path.basename(new)
+    d.pop("starter", None)
+    try:
+        if new:
+            os.replace(new + ".new", new)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+        Church(folder)
+    except (Wrong, OSError):
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(was)
+        raise
 
 
 def main():

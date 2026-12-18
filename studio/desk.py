@@ -24,6 +24,7 @@ sys.path.insert(0, SCRIPTS)
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
+import church  # noqa: E402
 import cut as engine  # noqa: E402
 import doctor  # noqa: E402
 import keep as guard  # noqa: E402
@@ -34,7 +35,6 @@ from suggest import new_clip, slug, two_lines  # noqa: E402
 
 LEFT = os.path.join(MESSAGES, ".queue.json")                      # the queue as it stands, so a restart loses nothing
 BACKUPS = os.environ.get("FORGE_CLIPS_BACKUPS") or os.path.join(PROJECT, "backups")
-SPEAKER = CHURCH.speaker
 SIZES, PLACES = ("tight", "medium", "wide"), ("Instagram", "TikTok", "YouTube")
 VIDEO = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".m2ts", ".webm")
 LINKS = ("youtube.com", "youtu.be", "drive.google.com")
@@ -323,7 +323,7 @@ def home():
                         "clips": [brief(n, k, c, words) for k, c in clips.items() if not c.get("off")] if words else []})
         s = settings()
         return {"messages": sorted(out, key=lambda m: -(m["added"] or 0)), "words": s["words"], "flyer": "/kept/" + s["flyer"] if s["flyer"] else None,
-                "ai": bool(shutil.which("claude")), "films": "Movies" if MAC else "Videos", "waiting": len(queue), "speaker": s.get("speaker") or SPEAKER, "church": {"name": CHURCH.name, "short": CHURCH.short}, "low": guard.free(MESSAGES) < doctor.LOW}
+                "ai": bool(shutil.which("claude")), "films": "Movies" if MAC else "Videos", "waiting": len(queue), "speaker": s.get("speaker") or CHURCH.speaker, "church": {"name": CHURCH.name, "short": CHURCH.short, "speaker": CHURCH.speaker, "place": CHURCH.place, "services": CHURCH.services, "colours": CHURCH.hex, "starter": CHURCH.starter, "made": CHURCH.made, "stamp": CHURCH.stamp}, "low": guard.free(MESSAGES) < doctor.LOW}
 
 
 seen = {}
@@ -459,7 +459,7 @@ def add_message(d):
             file = shutil.move(file, at(name, "source" + os.path.splitext(file)[1].lower()))
         setup = d.get("setup") if d.get("setup") in ("teach", "hand", "auto") else "teach"
         write(at(name, "message.json"), {"title": title, "source": file, "link": link, "setup": setup, "how": "hand" if setup == "hand" else None, "look": str(d.get("look", ""))[:300],
-                                         "start": a, "stop": b, "speaker": " ".join(str(d.get("speaker") or SPEAKER).split())[:60], **source, "end_card": None, "added": time.time(),
+                                         "start": a, "stop": b, "speaker": " ".join(str(d.get("speaker") or CHURCH.speaker).split())[:60], **source, "end_card": None, "added": time.time(),
                                          "options": {k: bool(o.get(k)) for k in ("pauses", "captions", "headline", "card")}})
         carry_on(name)
     return name
@@ -874,6 +874,32 @@ def add_crowd(name):
         have = note(name).get("crowd", [])
         if all(x["file"] != path for x in have):
             note(name, crowd=have + [{"file": path, "seconds": round(d["seconds"], 2)}])
+
+
+def set_church(d):
+    """The church makes the studio its own: its name, who preaches, the town and its colours. The next cut uses them."""
+    with lock:
+        try:
+            church.change(CHURCH.folder, colours=d.get("colours") if isinstance(d.get("colours"), dict) else None, **{k: d[k] for k in church.OWN if k in d})
+        except church.Wrong as e:
+            raise No(str(e)) from None
+        CHURCH.again()
+
+
+def set_logo():
+    path = choose("logo")
+    if path:
+        img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+        if img is None:
+            raise No("That picture could not be opened. Use a PNG with a clear background.")
+        if img.ndim < 3 or img.shape[2] < 4 or img[..., 3].min() > 250:
+            raise No("That logo has no clear background, so it would sit on the video as a block. Save it as a PNG with a clear background.")
+        with lock:
+            try:
+                church.change(CHURCH.folder, logo=path)
+            except church.Wrong as e:
+                raise No(str(e)) from None
+            CHURCH.again()
 
 
 def set_flyer():

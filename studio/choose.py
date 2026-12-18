@@ -4,6 +4,7 @@ import sys
 
 KINDS = {"video": ("Choose the message", "Video", "mp4 mov mkv m4v avi mts m2ts webm"),
          "crowd": ("Choose a video of the congregation", "Video", "mp4 mov mkv m4v webm"),
+         "logo": ("Choose the church's logo", "Picture", "png webp"),
          "flyer": ("Choose this week's flyer", "Picture", "jpg jpeg png webp")}
 
 

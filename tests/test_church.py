@@ -256,7 +256,53 @@ class Screens(Folder):
         self.assertEqual([get(p)[0] for p in ("/church/studio.css", "/church/mark.png", "/church/mark-dark.png", "/church/caption/plain", "/church/fonts/a.ttf")], [200] * 5)
         self.assertEqual([get(p)[0] for p in ("/church/church.json", "/church/fonts/%2e%2e/church.json", "/church/caption/loud", "/brand/colors.css")], [404] * 4)
         home = json.loads(get("/api/home")[1])
-        self.assertEqual((home["church"], home["speaker"], home["words"]), ({"name": "Grace Chapel", "short": "Grace"}, "Pastor Ada Obi", ["Obi"]))
+        self.assertEqual((home["church"]["name"], home["church"]["short"], home["speaker"], home["words"]), ("Grace Chapel", "Grace", "Pastor Ada Obi", ["Obi"]))
+
+        def post(what, body):
+            r = urllib.request.Request(f"http://127.0.0.1:{port}/api/{what}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(r, timeout=5) as a:
+                    return a.status, json.loads(a.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        # the church changes its own words and a colour from the page, and the page has them at once, with no restart
+        self.assertEqual(post("church", {"name": "  Grace  Chapel Ibadan ", "short": "Grace", "speaker": "Pastor Bola Ade", "place": "Ibadan, Nigeria", "colours": {"blue": "#AA3300"}})[0], 200)
+        home = json.loads(get("/api/home")[1])
+        self.assertEqual((home["church"]["name"], home["church"]["place"], home["church"]["colours"]["blue"], home["speaker"]), ("Grace Chapel Ibadan", "Ibadan, Nigeria", "#aa3300", "Pastor Bola Ade"))
+        self.assertEqual(Church(self.box).colours["blue"], (170, 51, 0))                       # and the next cut reads the same file
+        code, said = post("church", {"name": "", "short": "Grace", "speaker": "Pastor Bola Ade"})
+        self.assertEqual((code, said["error"]), (409, "Write the church’s name."))
+        self.assertEqual(post("church", {"colours": {"blue": "red"}})[0], 409)
+        self.assertEqual(json.loads(get("/api/home")[1])["church"]["name"], "Grace Chapel Ibadan")   # a refused change leaves everything as it was
+
+
+class Own(Folder):
+    """What the studio may change in a church folder, and what it may not."""
+
+    def test_a_starter_becomes_the_churchs_own_and_a_logo_is_taken_in(self):
+        import church
+        self.write(starter=True)
+        self.assertTrue(Church(self.box).starter)
+        logo = os.path.join(self.box, "ours.PNG")
+        with open(logo, "wb") as f:
+            f.write(b"our-logo")
+        church.change(self.box, name="Grace Chapel", logo=logo)
+        c = Church(self.box)
+        self.assertEqual((c.starter, os.path.basename(c.logo)), (False, "logo-own.png"))
+        with open(c.logo, "rb") as f:
+            self.assertEqual(f.read(), b"our-logo")
+        with self.assertRaisesRegex(Wrong, "PNG or WebP"):
+            church.change(self.box, logo=os.path.join(self.box, "photo.jpg"))
+        with self.assertRaisesRegex(Wrong, "not changed here"):
+            church.change(self.box, files="x")
+
+    def test_a_look_from_a_design_system_is_not_changed_in_the_studio(self):
+        import church
+        self.write(made_from="abc")
+        self.assertTrue(Church(self.box).made)
+        with self.assertRaisesRegex(Wrong, "design system"):
+            church.change(self.box, name="Other")
+        self.assertEqual(Church(self.box).name, "Grace Chapel")
 
 
 @unittest.skipUnless(os.path.exists(os.path.join(PROJECT, "church", "church.json")), "the Forge's folder is only on a laptop that was set up")

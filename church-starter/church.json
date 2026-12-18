@@ -1,8 +1,12 @@
 {
+  "starter": true,
   "name": "Your Church",
   "short": "Church",
   "speaker": "Pastor’s name",
   "place": "",
+  "services": {
+    "0": "Sunday service"
+  },
   "words": [],
   "listen": [],
   "colours": {

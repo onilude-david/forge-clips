@@ -37,13 +37,15 @@ const I = {
   ear: '<path d="M8 19c0 2-3 2-3-1 0-6 2-13 8-13a5.500 5.500 0 0 1 3 10c-2 1.500-2 5-5 5M9 11a3.500 3.500 0 0 1 7 0"/>',
 }
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`
-const G = [['Hook', 30, 'The first sentence carries tension'], ['Weight', 25, 'One line people will repeat'], ['Fire', 20, 'His voice rises, the room answers'], ['Use', 15, 'It calls the hearer to act'], ['Share', 10, 'Someone would send it to a friend']]      // the playbook's score
+const G = [['Hook', 30, 'The first sentence carries tension'], ['Weight', 25, 'One line people will repeat'], ['Fire', 20, 'The voice rises, the room answers'], ['Use', 15, 'It calls the hearer to act'], ['Share', 10, 'Someone would send it to a friend']]      // the playbook's score
 const ST = { new: 'To choose', cutting: 'Cutting', changed: 'To cut again', review: 'To approve', back: 'Sent back', approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted' }
 const SIZE = { tight: 'Close', medium: 'Medium', wide: 'Wide' }, PLACES = ['Instagram', 'TikTok', 'YouTube']
 
 /* what is open. S: every message, watched all the time. M: the one that is open, in full. */
 let S = { messages: [], words: [], flyer: null, ai: false }, M = null
 const church = () => S.church?.short || '', lookName = () => (church() ? church() + ' look' : 'Look')   // whose studio this is
+const logo = () => `/church/logo.png?${S.church?.stamp || 0}`
+function paint() { const c = S.church?.colours; if (c && paint.was !== (paint.was = JSON.stringify(c))) for (const k of ['blue', 'box', 'gold', 'cream']) document.documentElement.style.setProperty('--c-' + k, c[k]) }   // the page draws captions in the church's own colours
 
 const s = {
   page: 'home', clip: null, filter: 'all', find: '', all: '', hits: null, link: '', err: '', busy: '', src: null, title: '', ask: '', from: '', to: '', live: '0', setup: 'teach',
@@ -165,7 +167,7 @@ function moving() {                                                // everything
       now.style.cssText = `height:${tall}cqh;width:${wide}cqh;left:calc(50cqw - ${x * wide}cqh);top:${-y * tall}cqh`
     }
     const g = c.captions !== false && c.caps.find((x, i) => (x[0] <= s.t && s.t < x[1]) || (!i && s.t < x[0])), v = (c.scripture || [])[0], vt = v && wordTime(c, v[0]), hit = (c.crowd || []).find(x => { const t = wordTime(c, x.at); return s.t >= t && s.t < t + x.seconds })
-    const cs = c.caption_style || 'nifemi'; n.dataset.cs = cs                                  // the caption style; his moves a blue box onto the word being said
+    const cs = c.caption_style || 'nifemi'; n.dataset.cs = cs                                  // the caption style; the first moves a box onto the word being said
     const lit = g ? g[2].reduce((k, x, i) => i && x[2] != null && s.t >= x[2] - .04 ? i : k, 0) : 0
     const html = g ? g[2].map(([w, gold], i) => (cs === 'nifemi' ? i === lit : cs === 'forge' && gold) ? `<em>${esc(w)}</em>` : esc(w)).join(' ') : ''; const cap = $('.cap', n); if (cap.innerHTML !== html) { cap.innerHTML = html; cap.style.setProperty('--fit', 1); if (html) cap.style.setProperty('--fit', Math.min(1, cap.clientWidth / cap.scrollWidth || 1)) }
     const plate = $('.plate', n); plate.hidden = !v || s.t < vt || s.t > vt + 3; plate.textContent = v?.[1] || ''

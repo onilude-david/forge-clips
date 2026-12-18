@@ -656,24 +656,34 @@ h2, h3, .post strong, .pile span { overflow-wrap: anywhere; }
   font: 900 calc(4.9cqw * var(--fit, 1))/1.35 var(--f-label); letter-spacing: .01em; color: #fff; text-transform: uppercase;
   text-shadow: 0 .2cqw .9cqw rgb(13 8 6 / .75); background: none; border-radius: 0; }
 /* his Instagram style: the word being said sits on a blue box */
-.phone .cap em { font-style: normal; color: #fff; text-shadow: none; background: rgb(45 115 225); padding: .3cqw .9cqw; border-radius: .9cqw; }
+.phone .cap em { font-style: normal; color: #fff; text-shadow: none; background: var(--c-blue, rgb(45 115 225)); padding: .3cqw .9cqw; border-radius: .9cqw; }
 .phone .lock { width: 13.9cqw; filter: drop-shadow(0 0 1.3cqw rgb(13 8 6 / .75)) drop-shadow(0 .2cqw .4cqw rgb(13 8 6 / .5)); }
 .phone .name { top: auto; bottom: 17.2cqh; justify-items: center; gap: .4cqh; text-shadow: none; }
-.phone .name::before { content: "SERMON TITLE"; font: 900 1.9cqw/1 var(--f-label); letter-spacing: .08em; color: #fff; background: rgb(38 40 68 / .92); padding: .6cqw 1cqw; border-radius: .7cqw; }
+.phone .name::before { content: "SERMON TITLE"; font: 900 1.9cqw/1 var(--f-label); letter-spacing: .08em; color: #fff; background: color-mix(in srgb, var(--c-box, rgb(38 40 68)) 92%, transparent); padding: .6cqw 1cqw; border-radius: .7cqw; }
 .phone .name:has(b:empty)::before { display: none; }
-.phone .name b { font: 900 3.6cqw/1 var(--f-label); text-transform: uppercase; letter-spacing: .06em; color: #fff; background: rgb(38 40 68 / .92); padding: 1.2cqw 1.6cqw; border-radius: 1cqw; }
-.phone .name span { display: inline-block; font: 600 2.7cqw/1 var(--f-label); letter-spacing: .03em; color: #fff; background: rgb(38 40 68 / .92); padding: 1cqw 1.4cqw; border-radius: .9cqw; }
+.phone .name b { font: 900 3.6cqw/1 var(--f-label); text-transform: uppercase; letter-spacing: .06em; color: #fff; background: color-mix(in srgb, var(--c-box, rgb(38 40 68)) 92%, transparent); padding: 1.2cqw 1.6cqw; border-radius: 1cqw; }
+.phone .name span { display: inline-block; font: 600 2.7cqw/1 var(--f-label); letter-spacing: .03em; color: #fff; background: color-mix(in srgb, var(--c-box, rgb(38 40 68)) 92%, transparent); padding: 1cqw 1.4cqw; border-radius: .9cqw; }
 /* The other caption styles a clip can pick (Captions panel), and the picker itself */
 .phone[data-cs="cci"] .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge captions', var(--f-display); letter-spacing: .03em; text-shadow: none;
-  background: rgb(38 40 68 / .92); padding: 1.7cqw 2.2cqw; border-radius: 1.4cqw; }
-.phone[data-cs="forge"] .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge captions', var(--f-display); letter-spacing: .05em; color: rgb(246 234 216);
+  background: color-mix(in srgb, var(--c-box, rgb(38 40 68)) 92%, transparent); padding: 1.7cqw 2.2cqw; border-radius: 1.4cqw; }
+.phone[data-cs="forge"] .cap { font: 400 calc(7.4cqw * var(--fit, 1))/1 'Forge captions', var(--f-display); letter-spacing: .05em; color: var(--c-cream, rgb(246 234 216));
   text-shadow: 0 .3cqw 1.6cqw rgb(13 8 6 / .85); }
 .phone[data-cs="cci"] .cap em, .phone[data-cs="forge"] .cap em { background: none; padding: 0; text-shadow: inherit; }
 .phone[data-cs="cci"] .cap em { color: #fff; }
-.phone[data-cs="forge"] .cap em { color: rgb(242 181 68); }
+.phone[data-cs="forge"] .cap em { color: var(--c-gold, rgb(242 181 68)); }
 .capstyles { display: grid; gap: 8px; margin: 6px 0 10px; }
 .capstyle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
 .capstyle:has(input:checked) { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember); }
 .capstyle input { margin-top: 3px; accent-color: var(--ember); }
 .capstyle span { display: grid; gap: 2px; }
 .capstyle small { color: var(--muted); font-size: 12.5px; }
+
+/* Your church: the form a church fills to make the studio its own, and the example when no message is in yet */
+.phone .pic.none { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 38%, #4a4f5c 0, #23262d 55%, #111317 100%); }
+.own { display: grid; gap: 12px; }
+.hues { border: 0; padding: 0; margin: 4px 0 0; display: grid; gap: 8px; }
+.hues legend { padding: 0; font-weight: 600; margin-bottom: 6px; }
+.hues label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.hues input { inline-size: 44px; block-size: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+.hues input:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.flyer.logo img { background: #23262d; padding: 14px; object-fit: contain; }

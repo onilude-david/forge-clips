@@ -13,7 +13,7 @@ belongs to another church. Another place can be named with `FORGE_CLIPS_CHURCH`.
 
 `python scripts/church.py` reads the folder and says what it found, or the first thing that is wrong.
 
-`church.json` also takes `place` (town and country, for the post text), `words` (the studio's first list of names to spell right) and
+`church.json` also takes `place` (town and country, for the post text), `services` (what the calendar shows on each day of the week, `"0"` being Sunday), `words` (the studio's first list of names to spell right) and
 `listen` (words this church says often). `clip-rules.md` must keep its section 3, "Choosing": that is the part Claude is given.
 
 **The Forge's folder is not kept by hand.** `python scripts/make_church.py` fills it from `design-systems/the-forge`, so a colour, logo or
@@ -32,5 +32,10 @@ starter to `church/` the first time it opens, and from then on that folder is th
 general clip rules and open-licence fonts (Montserrat and Archivo). Change `church.json`, swap the three pictures, and put your own fonts
 in `fonts/`.
 
-**Still the Forge's own, inside the studio:** the example picture on the look page, the drawing of the three caption styles (their
-box colours and the words "SERMON TITLE" in the preview), the words "he" and "his", and "Yoruba words" on the look page.
+**A church makes the studio its own on the look page (18 Dec 2026).** Under "Your church" it writes its name, short name, town and
+who preaches most, picks four colours and chooses its logo. The studio writes them into `church.json` and uses them at once, and the next
+clip cut carries them. A studio still on the starter says so on Home. A folder filled from a design system (it has a `made_from` line) is
+not changed there: its look is changed in the design system. The pages draw captions in the church's own colours, the example is a moment
+from the church's latest message, and the wording names no one.
+
+**Not in the form yet:** fonts, the service days, the clip rules and the small mark in the studio's corner. Those are still changed in the folder.

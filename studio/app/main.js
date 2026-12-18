@@ -1,6 +1,7 @@
 // Forge clip studio: drawing, watching the laptop, and what every button does.
 let late = false                                                   // something changed while a person was typing
 function draw() {
+  paint()
   const el = document.activeElement, k = el?.dataset?.k, pos = k && 'selectionStart' in el ? el.selectionStart : null
   const same = $('#app').dataset.page === s.page, tops = ['#page', '.list', '.one', '.words', '.reader', '.panel'].map(q => [q, $(q)?.scrollTop || 0])
   const wait = every().filter(c => c.state === 'review').length, nav = [['home', 'Home', 'home'], ['clips', 'Clips', 'clips'], ['cal', 'Calendar', 'cal'], ['look', lookName(), 'look']], here = { edit: 'clips', read: 'clips' }[s.page] || s.page
@@ -136,7 +137,7 @@ const lineOf = i => M.lines.findIndex(([a, b]) => i >= a && i <= b)
 const cutIt = draft => tell(async () => { flush(); await line; stopPlay(); await onClip('cut', { draft }); if (s.page === 'edit') go('clips') }, s.page === 'edit' ? 'Cutting. You can work on another clip.' : '')
 
 const acts = {
-  play, go: e => go(e.v), gohome: () => go('home'), openclips: () => go('clips'), editor: () => go('edit'), tolook: () => go('look'), tolaptop: () => { go('look'); $('#laptop')?.scrollIntoView({ block: 'center' }) },
+  play, go: e => go(e.v), gohome: () => go('home'), openclips: () => go('clips'), editor: () => go('edit'), tolook: () => go('look'), toown: () => { go('look'); $('#own')?.scrollIntoView({ block: 'start' }); $('[data-k="ch-name"]')?.focus() }, logo: () => tell(() => ask('logo')), tolaptop: () => { go('look'); $('#laptop')?.scrollIntoView({ block: 'center' }) },
   openmsg: e => { s.working = null; openMsg(e.id) },
   open: async e => { await openMsg(e.m, 'home'); if (M) { s.clip = e.id; go('clips') } },
   pick: e => {
@@ -255,6 +256,7 @@ document.addEventListener('submit', e => {
       try { chose(await ask('check', { link: s.link })) } catch (x) { s.err = x.message }
       s.busy = ''; draw(); if (s.err) $('[data-k="link"]').focus()
     },
+    church() { const f = e.target; tell(() => ask('church', { name: f.name.value, short: f.short.value, speaker: f.speaker.value, place: f.place.value, colours: Object.fromEntries(HUES.map(([k]) => [k, f[k].value])) }), 'Saved. The next clip you cut carries it.') },
     word() { const v = e.target.word.value.trim(); e.target.word.value = ''; if (v) tell(() => ask('words', { words: [...S.words, v] })).then(() => { draw(); $('[data-k="word"]').focus() }) },
     more() { const look = e.target.look.value.trim(); s.more = false; document.activeElement.blur(); tell(() => ask('suggest', { message: M.name, look })) },
     line() { const f = e.target, set = { sermon: f.sermon.value, speaker: f.speaker.value }; document.activeElement.blur(); tell(() => ask('line', { message: M.name, ...set }).then(() => openFull(M.name)), 'Saved for every clip. Clips cut with the old words need a new cut.') },
